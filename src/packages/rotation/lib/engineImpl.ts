@@ -55,6 +55,10 @@ export interface RotationEngine {
   getSnapshot(): RotationSnapshot;
   subscribe(listener: () => void): () => void;
   bootstrap(): Promise<void>;
+  isFavorite(artworkId: string): boolean;
+  toggleFavorite(artwork: Artwork): Promise<void>;
+  setTodayArtwork(artwork: Artwork): Promise<void>;
+  shuffleTodayArtwork(): Promise<void>;
 }
 
 export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
@@ -67,6 +71,8 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
   const listeners = new Set<() => void>();
   let todayEditGeneration = 0;
   let scheduleEditGeneration = 0;
+  let poolIndex = 0;
+  let favoritesWriteChain: Promise<void> = Promise.resolve();
 
   let snapshot: RotationSnapshot = {
     ready: false,
@@ -268,6 +274,95 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
           .scheduleDailyRotation(snapshot.schedule)
           .catch(() => status);
         commit({ scheduleStatus: updatedStatus });
+      }
+    },
+
+    isFavorite(artworkId: string): boolean {
+      return snapshot.favorites.some((item) => item.id === artworkId);
+    },
+
+    async toggleFavorite(artwork: Artwork): Promise<void> {
+      const exists = snapshot.favorites.some((item) => item.id === artwork.id);
+      const nextFavorites = exists
+        ? snapshot.favorites.filter((item) => item.id !== artwork.id)
+        : [artwork, ...snapshot.favorites];
+
+      const shouldRevertFromFavorites =
+        nextFavorites.length === 0 && snapshot.schedule.collection === 'favorites';
+
+      let nextSchedule = snapshot.schedule;
+      if (shouldRevertFromFavorites) {
+        scheduleEditGeneration += 1;
+        nextSchedule = { ...snapshot.schedule, collection: 'masterpieces' };
+        commit({ favorites: nextFavorites, schedule: nextSchedule });
+      } else {
+        commit({ favorites: nextFavorites });
+      }
+
+      const persistWork = favoritesWriteChain.then(async () => {
+        await persistence.saveFavorites(nextFavorites);
+        if (shouldRevertFromFavorites) {
+          await persistence.saveScheduleConfig(nextSchedule);
+          await syncQueue(nextSchedule, snapshot.dailyPool, nextFavorites);
+          const nextStatus = await wallpaper.scheduleDailyRotation(nextSchedule);
+          commit({ scheduleStatus: nextStatus });
+        } else if (snapshot.schedule.collection === 'favorites') {
+          await syncQueue(snapshot.schedule, snapshot.dailyPool, nextFavorites);
+        }
+      });
+
+      favoritesWriteChain = persistWork.catch(() => {});
+      await persistWork;
+    },
+
+    async setTodayArtwork(artwork: Artwork): Promise<void> {
+      todayEditGeneration += 1;
+      commit({ todayArtwork: artwork });
+      await persistence.saveTodayArtwork(artwork, now());
+    },
+
+    async shuffleTodayArtwork(): Promise<void> {
+      todayEditGeneration += 1;
+      commit({ refreshingDaily: true });
+      try {
+        const sourcePool = resolveRotationQueue(
+          snapshot.schedule,
+          snapshot.dailyPool,
+          snapshot.favorites
+        );
+
+        let candidates = sourcePool.filter(
+          (item) => item.id !== snapshot.todayArtwork.id
+        );
+
+        if (candidates.length === 0) {
+          const nextPage = (poolIndex % 4) + 2;
+          const collectionToFetch =
+            snapshot.schedule.collection === 'favorites'
+              ? 'masterpieces'
+              : snapshot.schedule.collection;
+          const more = await catalog
+            .fetchArtworks({
+              collection: collectionToFetch,
+              page: nextPage,
+              preferPortrait: snapshot.schedule.preferPortrait,
+            })
+            .catch(() => initialHighlights);
+
+          if (more.length > 0) {
+            commit({ dailyPool: more });
+            candidates = more.filter((item) => item.id !== snapshot.todayArtwork.id);
+          }
+        }
+
+        if (candidates.length > 0) {
+          poolIndex = (poolIndex + 1) % candidates.length;
+          const chosen = candidates[poolIndex];
+          commit({ todayArtwork: chosen });
+          await persistence.saveTodayArtwork(chosen, now());
+        }
+      } finally {
+        commit({ refreshingDaily: false });
       }
     },
   };
