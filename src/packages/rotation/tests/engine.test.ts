@@ -257,3 +257,162 @@ test('shuffleTodayArtwork advances through pool and fetches next museum page whe
   assert.ok(pageTwoPool.some((a) => a.id === snap.todayArtwork.id));
   assert.ok(catalog.calls.some((c) => (c.page ?? 1) >= 2));
 });
+
+test('applyWallpaper deduplicates Wallpaper History by Artwork, enforces 60-entry cap, and persists', async () => {
+  const highlights = getCuratedHighlights();
+  const existingHistory = Array.from({ length: 60 }, (_, i) => ({
+    artwork: { ...highlights[0], id: `hist-${i}`, title: `History ${i}` },
+    appliedAt: `2026-11-${String((i % 28) + 1).padStart(2, '0')}T07:00:00.000Z`,
+    target: 'both' as const,
+    framing: 'cover' as const,
+    source: 'manual' as const,
+  }));
+
+  const kv = createMemoryKv({
+    'atelier:history:v1': JSON.stringify(existingHistory),
+  });
+  const wallpaper = createFakeWallpaper({ nativeSupported: true });
+  const engine = createRotationEngine({
+    catalog: createFakeCatalog(),
+    kv,
+    wallpaper,
+    now: () => new Date(2026, 11, 23, 9, 0, 0),
+  });
+
+  await engine.bootstrap();
+
+  // Apply a brand new artwork -> capped at 60, newest first
+  const feedback = await engine.applyWallpaper(highlights[2], {
+    target: 'lock',
+    framing: 'matte',
+    showCaption: true,
+  });
+
+  assert.equal(feedback.ok, true);
+  assert.equal(feedback.simulated, false);
+  assert.equal(engine.getSnapshot().applying, false);
+  assert.equal(engine.getSnapshot().history.length, 60);
+  assert.equal(engine.getSnapshot().history[0].artwork.id, highlights[2].id);
+  assert.equal(engine.getSnapshot().history[0].target, 'lock');
+  assert.equal(engine.getSnapshot().history[0].framing, 'matte');
+  assert.equal(wallpaper.appliedCalls[0].showCaption, true);
+
+  // Re-applying an existing history Artwork moves it to index 0 without duplicating
+  const repeatArt = existingHistory[5].artwork;
+  await engine.applyWallpaper(repeatArt);
+  const history = engine.getSnapshot().history;
+  assert.equal(history.length, 60);
+  assert.equal(history[0].artwork.id, repeatArt.id);
+  assert.equal(
+    history.filter((entry) => entry.artwork.id === repeatArt.id).length,
+    1
+  );
+
+  const persistedHistory = JSON.parse(kv.dump()['atelier:history:v1']);
+  assert.equal(persistedHistory.length, 60);
+  assert.equal(persistedHistory[0].artwork.id, repeatArt.id);
+});
+
+test('updateSchedule persists config, refreshes pool when collection changes, syncs Rotation Queue, and reschedules', async () => {
+  const highlights = getCuratedHighlights();
+  const ukiyoePool = [highlights[2], highlights[3]];
+
+  const catalog = createFakeCatalog({
+    fetchArtworks: async (params) =>
+      params.collection === 'ukiyoe' ? ukiyoePool : [highlights[0], highlights[1]],
+  });
+  const kv = createMemoryKv();
+  const wallpaper = createFakeWallpaper({ nativeSupported: true });
+
+  const engine = createRotationEngine({
+    catalog,
+    kv,
+    wallpaper,
+    now: () => new Date(2026, 11, 23, 9, 0, 0),
+  });
+
+  await engine.bootstrap();
+  wallpaper.syncedQueues.length = 0;
+  wallpaper.scheduledConfigs.length = 0;
+
+  await engine.updateSchedule({ collection: 'ukiyoe', hour: 6, minute: 30 });
+
+  const snap = engine.getSnapshot();
+  assert.equal(snap.schedule.collection, 'ukiyoe');
+  assert.equal(snap.schedule.hour, 6);
+  assert.equal(snap.schedule.minute, 30);
+  assert.deepEqual(
+    snap.dailyPool.map((a) => a.id),
+    ukiyoePool.map((a) => a.id)
+  );
+  assert.deepEqual(
+    wallpaper.syncedQueues[0].map((a) => a.id),
+    ukiyoePool.map((a) => a.id)
+  );
+  assert.equal(wallpaper.scheduledConfigs[0].collection, 'ukiyoe');
+
+  const persisted = JSON.parse(kv.dump()['atelier:schedule:v1']);
+  assert.equal(persisted.collection, 'ukiyoe');
+  assert.equal(persisted.hour, 6);
+});
+
+test('runDailyRotationNow applies native rotation on Android and advances unseen Artwork in Preview Mode', async () => {
+  const highlights = getCuratedHighlights();
+
+  // 1) Native Android path
+  const nativeWallpaper = createFakeWallpaper({
+    nativeSupported: true,
+    nativeRotationResult: {
+      artworkId: highlights[1].id,
+      title: highlights[1].title,
+      artist: highlights[1].artist,
+      appliedAt: '2026-12-23T10:00:00.000Z',
+    },
+  });
+  const nativeEngine = createRotationEngine({
+    catalog: createFakeCatalog({ fetchArtworks: async () => highlights.slice(0, 4) }),
+    kv: createMemoryKv(),
+    wallpaper: nativeWallpaper,
+    now: () => new Date(2026, 11, 23, 10, 0, 0),
+  });
+
+  await nativeEngine.bootstrap();
+  const nativeFeedback = await nativeEngine.runDailyRotationNow();
+  assert.equal(nativeFeedback.ok, true);
+  assert.equal(nativeFeedback.simulated, false);
+  assert.equal(nativeEngine.getSnapshot().todayArtwork.id, highlights[1].id);
+  assert.equal(nativeEngine.getSnapshot().history[0].source, 'daily_auto');
+
+  // 2) Preview Mode path skips artworks already in Wallpaper History
+  const previewPool = [highlights[0], highlights[1], highlights[2]];
+  const previewKv = createMemoryKv({
+    'atelier:today:v1': JSON.stringify({
+      dateKey: '2026-12-23',
+      artwork: highlights[0],
+    }),
+    'atelier:history:v1': JSON.stringify([
+      {
+        artwork: highlights[1],
+        appliedAt: '2026-12-22T07:00:00.000Z',
+        target: 'both',
+        framing: 'cover',
+        source: 'daily_auto',
+      },
+    ]),
+  });
+  const previewEngine = createRotationEngine({
+    catalog: createFakeCatalog({ fetchArtworks: async () => previewPool }),
+    kv: previewKv,
+    wallpaper: createFakeWallpaper({ nativeSupported: false }),
+    now: () => new Date(2026, 11, 23, 10, 0, 0),
+  });
+
+  await previewEngine.bootstrap();
+  const previewFeedback = await previewEngine.runDailyRotationNow();
+
+  assert.equal(previewFeedback.ok, true);
+  assert.equal(previewFeedback.simulated, true);
+  assert.equal(previewEngine.getSnapshot().todayArtwork.id, highlights[2].id);
+  assert.equal(previewEngine.getSnapshot().history[0].artwork.id, highlights[2].id);
+  assert.equal(previewEngine.getSnapshot().history[0].source, 'daily_auto');
+});

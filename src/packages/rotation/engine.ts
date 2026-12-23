@@ -1,5 +1,6 @@
 export {
   createRotationEngine,
+  type ApplyWallpaperOverrides,
   type RotationCatalogPort,
   type RotationEngine,
   type RotationEngineDeps,

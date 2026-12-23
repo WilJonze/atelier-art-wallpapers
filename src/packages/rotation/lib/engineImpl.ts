@@ -14,7 +14,9 @@ import {
   DEFAULT_SCHEDULE_CONFIG,
   type AppliedWallpaperRecord,
   type DailyScheduleConfig,
+  type FramingMode,
   type ScheduleStatus,
+  type WallpaperTarget,
 } from './types';
 
 export interface RotationCatalogPort {
@@ -51,6 +53,12 @@ export interface RotationSnapshot {
   refreshingDaily: boolean;
 }
 
+export interface ApplyWallpaperOverrides {
+  target?: WallpaperTarget;
+  framing?: FramingMode;
+  showCaption?: boolean;
+}
+
 export interface RotationEngine {
   getSnapshot(): RotationSnapshot;
   subscribe(listener: () => void): () => void;
@@ -59,6 +67,12 @@ export interface RotationEngine {
   toggleFavorite(artwork: Artwork): Promise<void>;
   setTodayArtwork(artwork: Artwork): Promise<void>;
   shuffleTodayArtwork(): Promise<void>;
+  applyWallpaper(
+    artwork: Artwork,
+    overrides?: ApplyWallpaperOverrides
+  ): Promise<WallpaperActionFeedback>;
+  updateSchedule(patch: Partial<DailyScheduleConfig>): Promise<void>;
+  runDailyRotationNow(): Promise<WallpaperActionFeedback>;
 }
 
 export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
@@ -73,6 +87,7 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
   let scheduleEditGeneration = 0;
   let poolIndex = 0;
   let favoritesWriteChain: Promise<void> = Promise.resolve();
+  let historyWriteChain: Promise<void> = Promise.resolve();
 
   let snapshot: RotationSnapshot = {
     ready: false,
@@ -136,7 +151,11 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
       ...snapshot.history.filter((r) => r.artwork.id !== artwork.id),
     ].slice(0, MAX_HISTORY_ENTRIES);
     commit({ history: nextHistory });
-    await persistence.saveHistory(nextHistory);
+    const persistWork = historyWriteChain.then(() =>
+      persistence.saveHistory(nextHistory)
+    );
+    historyWriteChain = persistWork.catch(() => {});
+    await persistWork;
   }
 
   async function tryReconcileNativeRun(
@@ -363,6 +382,142 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
         }
       } finally {
         commit({ refreshingDaily: false });
+      }
+    },
+
+    async applyWallpaper(
+      artwork: Artwork,
+      overrides?: ApplyWallpaperOverrides
+    ): Promise<WallpaperActionFeedback> {
+      commit({ applying: true });
+      try {
+        const target = overrides?.target ?? snapshot.schedule.target;
+        const framing = overrides?.framing ?? snapshot.schedule.framing;
+        const showCaption = overrides?.showCaption ?? snapshot.schedule.showCaption;
+
+        const feedback = await wallpaper.applyArtworkWallpaper({
+          artwork,
+          target,
+          framing,
+          showCaption,
+        });
+
+        await recordHistoryEntry(
+          artwork,
+          target,
+          framing,
+          'manual',
+          feedback.result?.appliedAt ?? now().toISOString()
+        );
+
+        const nextStatus = await wallpaper.getRotationStatus(snapshot.schedule);
+        commit({ scheduleStatus: nextStatus });
+        return feedback;
+      } finally {
+        commit({ applying: false });
+      }
+    },
+
+    async updateSchedule(patch: Partial<DailyScheduleConfig>): Promise<void> {
+      scheduleEditGeneration += 1;
+      const prevSchedule = snapshot.schedule;
+      const nextConfig: DailyScheduleConfig = { ...prevSchedule, ...patch };
+      commit({ schedule: nextConfig });
+      await persistence.saveScheduleConfig(nextConfig);
+
+      let activePool = snapshot.dailyPool;
+      const poolCriteriaChanged =
+        (patch.collection !== undefined && patch.collection !== prevSchedule.collection) ||
+        (patch.preferPortrait !== undefined &&
+          patch.preferPortrait !== prevSchedule.preferPortrait);
+
+      if (poolCriteriaChanged && nextConfig.collection !== 'favorites') {
+        const refreshed = await catalog
+          .fetchArtworks({
+            collection: nextConfig.collection,
+            preferPortrait: nextConfig.preferPortrait,
+            page: 1,
+          })
+          .catch(() => snapshot.dailyPool);
+
+        if (refreshed.length > 0) {
+          activePool = refreshed;
+          commit({ dailyPool: refreshed });
+        }
+      }
+
+      await syncQueue(nextConfig, activePool, snapshot.favorites);
+      const nextStatus = await wallpaper.scheduleDailyRotation(nextConfig);
+      commit({ scheduleStatus: nextStatus });
+    },
+
+    async runDailyRotationNow(): Promise<WallpaperActionFeedback> {
+      commit({ applying: true });
+      try {
+        if (nativeSupported) {
+          await syncQueue(snapshot.schedule, snapshot.dailyPool, snapshot.favorites);
+          const nativeRes = await wallpaper.runDailyRotationNow();
+          if (nativeRes?.success) {
+            const matched =
+              snapshot.dailyPool.find((a) => a.id === nativeRes.artworkId) ??
+              snapshot.favorites.find((a) => a.id === nativeRes.artworkId) ??
+              initialHighlights.find((a) => a.id === nativeRes.artworkId) ??
+              snapshot.todayArtwork;
+
+            todayEditGeneration += 1;
+            commit({ todayArtwork: matched });
+            await persistence.saveTodayArtwork(matched, now());
+            await recordHistoryEntry(
+              matched,
+              snapshot.schedule.target,
+              snapshot.schedule.framing,
+              'daily_auto',
+              nativeRes.appliedAt
+            );
+
+            const nextStatus = await wallpaper.getRotationStatus(snapshot.schedule);
+            commit({ scheduleStatus: nextStatus });
+            return {
+              ok: true,
+              simulated: false,
+              title: 'Daily Rotation Complete',
+              message: `Applied "${nativeRes.title}" by ${nativeRes.artist}.`,
+            };
+          }
+        }
+
+        const sourcePool = resolveRotationQueue(
+          snapshot.schedule,
+          snapshot.dailyPool,
+          snapshot.favorites
+        );
+        const recentIds = new Set(snapshot.history.map((h) => h.artwork.id));
+        const nextArtwork =
+          sourcePool.find(
+            (a) => a.id !== snapshot.todayArtwork.id && !recentIds.has(a.id)
+          ) ??
+          sourcePool.find((a) => a.id !== snapshot.todayArtwork.id) ??
+          snapshot.todayArtwork;
+
+        todayEditGeneration += 1;
+        commit({ todayArtwork: nextArtwork });
+        await persistence.saveTodayArtwork(nextArtwork, now());
+        await recordHistoryEntry(
+          nextArtwork,
+          snapshot.schedule.target,
+          snapshot.schedule.framing,
+          'daily_auto',
+          now().toISOString()
+        );
+
+        return {
+          ok: true,
+          simulated: true,
+          title: 'Simulated Daily Rotation',
+          message: `Rotated Today's Masterpiece to "${nextArtwork.title}". Build the Android APK to apply wallpapers natively in the background.`,
+        };
+      } finally {
+        commit({ applying: false });
       }
     },
   };
