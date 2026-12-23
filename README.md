@@ -60,7 +60,7 @@ npx expo run:android
 
 This repository follows the engineering workflow and deep-module structure from [`mattpocock/skills`](https://github.com/mattpocock/skills) (installed locally in `.agents/skills/`):
 
-- **Deep Modules (`src/packages/`)**: Business logic is organized into four deep modules (`catalog`, `rotation`, `storage`, `wallpaper`) with small root entry points, private `lib/` internals, and co-located `tests/` — enforced by `dependency-cruiser` (`.dependency-cruiser.cjs`). See [`src/packages/README.md`](./src/packages/README.md).
+- **Deep Modules (`src/packages/`)**: Business logic is organized into three deep modules (`catalog`, `rotation`, `wallpaper`) with small root entry points, private `lib/` internals, and co-located `tests/` — enforced by `dependency-cruiser` (`.dependency-cruiser.cjs`). See [`src/packages/README.md`](./src/packages/README.md).
 - **Domain Language & ADRs**: Canonical vocabulary lives in [`GLOSSARY.md`](./GLOSSARY.md) and architectural trade-offs live in [`docs/adr/`](./docs/adr/).
 - **Agent Configuration**: [`AGENTS.md`](./AGENTS.md) and [`docs/agents/`](./docs/agents/) configure GitHub Issues tracking, triage labels, and domain doc rules.
 

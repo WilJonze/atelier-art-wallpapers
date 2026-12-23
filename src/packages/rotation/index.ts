@@ -12,6 +12,7 @@ import { asyncStorageAdapter } from './lib/asyncStorageAdapter';
 
 export {
   createRotationEngine,
+  type ApplyWallpaperOverrides,
   type KeyValueStore,
   type RotationCatalogPort,
   type RotationEngine,
