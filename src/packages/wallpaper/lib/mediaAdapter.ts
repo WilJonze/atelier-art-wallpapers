@@ -13,7 +13,7 @@ export const deviceMediaAdapter: DeviceMediaBridge = {
   },
 
   async requestGalleryPermission(): Promise<boolean> {
-    const permission = await MediaLibrary.requestPermissionsAsync();
+    const permission = await MediaLibrary.requestPermissionsAsync(true);
     return permission.granted;
   },
 
@@ -26,6 +26,6 @@ export const deviceMediaAdapter: DeviceMediaBridge = {
   },
 
   async saveFileToGallery(fileUri: string): Promise<void> {
-    await MediaLibrary.saveToLibraryAsync(fileUri);
+    await MediaLibrary.Asset.create(fileUri);
   },
 };

@@ -14,7 +14,6 @@ export interface NativeApplyWallpaperOptions {
 
 export interface NativeApplyWallpaperResult {
   success: boolean;
-  simulated?: boolean;
   width?: number;
   height?: number;
   appliedAt: string;
@@ -43,7 +42,6 @@ export interface NativeScheduleStatus {
 
 export interface NativeRunDailyRotationResult {
   success: boolean;
-  simulated?: boolean;
   artworkId: string;
   title: string;
   artist: string;

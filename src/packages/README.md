@@ -23,6 +23,7 @@ Checked automatically by `npm run lint:boundaries` (and included in `npm run che
 2. **Entry-point boundary across packages**: A package's internal files import each other freely, but cross into other packages only through their root entry points.
 3. **Tests through entry points**: Files in `src/packages/<name>/tests/` test through public entry points (`../index`, `../controller`, or another package's entry point) and their own `tests/` fixtures — never `../lib/*`.
 4. **No circular dependencies**: Value-level dependency cycles are forbidden.
+5. **No native modules importing packages**: Local native bindings under `modules/` must not import from `src/packages/`.
 
 ## Packages in Atelier
 

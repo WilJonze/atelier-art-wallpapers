@@ -34,12 +34,13 @@ export interface ApplyWallpaperResult {
 
 export interface RunDailyRotationResult {
   success: boolean;
-  simulated?: boolean;
   artworkId: string;
   title: string;
   artist: string;
   appliedAt: string;
 }
+
+export type NativeSchedulePayload = Omit<DailyScheduleConfig, 'preferPortrait'>;
 
 export interface SaveArtworkResult {
   ok: boolean;
@@ -50,7 +51,7 @@ export interface NativeWallpaperBridge {
   isNativeWallpaperSupported(): boolean;
   applyWallpaperAsync(options: ApplyWallpaperPayload): Promise<ApplyWallpaperResult>;
   syncArtworkQueueAsync(artworksJson: string): Promise<boolean>;
-  scheduleDailyRotationAsync(config: DailyScheduleConfig): Promise<ScheduleStatus>;
+  scheduleDailyRotationAsync(config: NativeSchedulePayload): Promise<ScheduleStatus>;
   getScheduleStatusAsync(): Promise<ScheduleStatus>;
   runDailyRotationNowAsync(): Promise<RunDailyRotationResult>;
 }
@@ -123,7 +124,7 @@ function serializeRotationQueue(artworks: Artwork[]): string {
 }
 
 function buildSafeCacheFilename(artworkId: string): string {
-  const safeSlug = artworkId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeSlug = artworkId.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'artwork';
   return `atelier_${safeSlug}.jpg`;
 }
 
@@ -242,7 +243,16 @@ export function createWallpaperController(
       if (!hasNativeSupport() || !nativeBridge) {
         return buildPreviewScheduleStatus(config);
       }
-      return nativeBridge.scheduleDailyRotationAsync(config);
+      return nativeBridge.scheduleDailyRotationAsync({
+        enabled: config.enabled,
+        hour: config.hour,
+        minute: config.minute,
+        target: config.target,
+        framing: config.framing,
+        showCaption: config.showCaption,
+        collection: config.collection,
+        wifiOnly: config.wifiOnly,
+      });
     },
 
     async getRotationStatus(
