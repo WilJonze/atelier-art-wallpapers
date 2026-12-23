@@ -5,24 +5,17 @@
     "moduleResolution": "node",
     "ignoreDeprecations": "6.0",
     "strict": true,
+    "noEmitOnError": true,
     "types": ["node"],
     "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": ".test-dist",
     "rootDir": "src"
   },
-  "include": [
-    "src/packages/catalog/index.ts",
-    "src/packages/catalog/lib/*.ts",
-    "src/packages/catalog/tests/*.ts",
-    "src/packages/rotation/schedule.ts",
-    "src/packages/rotation/engine.ts",
-    "src/packages/rotation/lib/picker.ts",
-    "src/packages/rotation/lib/schedule.ts",
-    "src/packages/rotation/lib/types.ts",
-    "src/packages/rotation/lib/persistence.ts",
-    "src/packages/rotation/tests/*.ts",
-    "src/packages/wallpaper/controller.ts",
-    "src/packages/wallpaper/tests/*.ts"
+  "include": ["src/packages/**/*.ts"],
+  "exclude": [
+    "src/packages/rotation/index.ts",
+    "src/packages/wallpaper/index.ts",
+    "src/packages/*/lib/*Adapter.ts"
   ]
 }

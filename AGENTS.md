@@ -10,7 +10,8 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
+- **Current state**: Navigation currently lives in `App.tsx` and `src/screens/` until Expo Router (`src/app/`) is adopted in a planned migration.
+- When migrating to **Expo Router**, routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators, and non-route code (components, hooks, packages) stays outside `src/app/`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 

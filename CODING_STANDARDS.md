@@ -10,7 +10,7 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 ## Deep Modules & Seams
 
 - Business logic lives in deep modules under [`src/packages/`](./src/packages/README.md).
-- Keep public interfaces small: expose focused root entry points (`index.ts`, `controller.ts`) and hide implementation in `lib/`. Do not add re-export barrel files.
+- Keep public interfaces small: define public interfaces and factories directly in focused root entry points (`engine.ts`, `controller.ts`, `schedule.ts`), keep `index.ts` limited to app-wired defaults, and hide implementation in `lib/`.
 - Do not introduce a port or adapter unless at least two real adapters exist (typically production + test).
 - Screens and UI modules render state and forward user intent; they do not own **Rotation Queue** selection, museum query assembly, or storage serialization.
 
@@ -19,6 +19,7 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 - Tests live in `src/packages/<name>/tests/` and exercise only the module's public entry points — never `lib/` internals.
 - Assertions verify observable outcomes against independent literals or fixtures, never recomputed formulas.
 - Every bug fix includes a regression test that fails before the fix and passes after it.
+- Test overlapping mutations and startup-hydration races explicitly on any stateful module with async I/O.
 
 ## Expo & Native Android
 

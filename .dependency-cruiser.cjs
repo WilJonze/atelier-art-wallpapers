@@ -63,6 +63,14 @@ module.exports = {
       from: {},
       to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
     },
+    {
+      name: 'no-native-modules-importing-packages',
+      comment:
+        'Local native modules under modules/ are low-level bindings and must not import from src/packages/ (promote to error in Candidate 2).',
+      severity: 'warn',
+      from: { path: '^modules/' },
+      to: { path: `^${R}/` },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
