@@ -15,12 +15,13 @@
     "src/packages/catalog/index.ts",
     "src/packages/catalog/lib/*.ts",
     "src/packages/catalog/tests/*.ts",
-    "src/packages/rotation/index.ts",
-    "src/packages/rotation/lib/*.ts",
+    "src/packages/rotation/schedule.ts",
+    "src/packages/rotation/engine.ts",
+    "src/packages/rotation/lib/picker.ts",
+    "src/packages/rotation/lib/schedule.ts",
+    "src/packages/rotation/lib/types.ts",
+    "src/packages/rotation/lib/persistence.ts",
     "src/packages/rotation/tests/*.ts",
-    "src/packages/storage/controller.ts",
-    "src/packages/storage/lib/keys.ts",
-    "src/packages/storage/tests/*.ts",
     "src/packages/wallpaper/controller.ts",
     "src/packages/wallpaper/tests/*.ts"
   ]

@@ -19,7 +19,7 @@ import {
   formatTime12Hour,
   type FramingMode,
   type WallpaperTarget,
-} from '../packages/rotation';
+} from '../packages/rotation/schedule';
 import { colors, radii, spacing } from '../theme/tokens';
 
 const TIME_PRESETS = [

@@ -6,7 +6,7 @@ import {
   type FramingMode,
   type ScheduleStatus,
   type WallpaperTarget,
-} from '../../src/packages/rotation';
+} from '../../src/packages/rotation/schedule';
 
 export interface ApplyWallpaperOptions {
   artworkId: string;

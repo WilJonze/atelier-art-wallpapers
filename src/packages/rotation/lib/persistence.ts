@@ -1,12 +1,18 @@
-import type { Artwork } from '../catalog';
+import type { Artwork } from '../../catalog';
 import {
   DEFAULT_SCHEDULE_CONFIG,
   type AppliedWallpaperRecord,
   type DailyScheduleConfig,
-} from '../rotation';
-import { getLocalDateKey, MAX_HISTORY_ENTRIES, STORAGE_KEYS } from './lib/keys';
+} from './types';
 
-export { getLocalDateKey };
+export const STORAGE_KEYS = {
+  FAVORITES: 'atelier:favorites:v1',
+  HISTORY: 'atelier:history:v1',
+  SCHEDULE: 'atelier:schedule:v1',
+  TODAY_ARTWORK: 'atelier:today:v1',
+} as const;
+
+export const MAX_HISTORY_ENTRIES = 60;
 
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
@@ -18,18 +24,25 @@ interface StoredTodayArtwork {
   artwork: Artwork;
 }
 
-export interface AtelierStorage {
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export interface RotationPersistence {
   loadFavorites(): Promise<Artwork[]>;
   saveFavorites(favorites: Artwork[]): Promise<void>;
   loadHistory(): Promise<AppliedWallpaperRecord[]>;
   saveHistory(history: AppliedWallpaperRecord[]): Promise<void>;
   loadScheduleConfig(): Promise<DailyScheduleConfig>;
   saveScheduleConfig(config: DailyScheduleConfig): Promise<void>;
-  loadTodayArtwork(now?: Date): Promise<Artwork | null>;
-  saveTodayArtwork(artwork: Artwork, now?: Date): Promise<void>;
+  loadTodayArtwork(now: Date): Promise<Artwork | null>;
+  saveTodayArtwork(artwork: Artwork, now: Date): Promise<void>;
 }
 
-export function createAtelierStorage(kv: KeyValueStore): AtelierStorage {
+export function createPersistence(kv: KeyValueStore): RotationPersistence {
   return {
     async loadFavorites(): Promise<Artwork[]> {
       try {
@@ -77,7 +90,7 @@ export function createAtelierStorage(kv: KeyValueStore): AtelierStorage {
       await kv.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(config));
     },
 
-    async loadTodayArtwork(now: Date = new Date()): Promise<Artwork | null> {
+    async loadTodayArtwork(now: Date): Promise<Artwork | null> {
       try {
         const raw = await kv.getItem(STORAGE_KEYS.TODAY_ARTWORK);
         if (!raw) return null;
@@ -89,7 +102,7 @@ export function createAtelierStorage(kv: KeyValueStore): AtelierStorage {
       }
     },
 
-    async saveTodayArtwork(artwork: Artwork, now: Date = new Date()): Promise<void> {
+    async saveTodayArtwork(artwork: Artwork, now: Date): Promise<void> {
       const payload: StoredTodayArtwork = {
         dateKey: getLocalDateKey(now),
         artwork,

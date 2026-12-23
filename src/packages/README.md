@@ -27,6 +27,5 @@ Checked automatically by `npm run lint:boundaries` (and included in `npm run che
 ## Packages in Atelier
 
 - **`catalog`**: Museum Open Access archives (Art Institute of Chicago, Cleveland Museum of Art, The Met), Curated Collections, and Curated Highlights.
-- **`rotation`**: Daily Rotation schedule calculations, next-run formatting, and unseen-first daily Artwork selection.
-- **`storage`**: Local persistence for Favorites, Wallpaper History, schedule config, and Today's Masterpiece.
+- **`rotation`**: Deep Daily Rotation & Personal Collection engine (`schedule.ts` for pure schedule math/types, `engine.ts` for the dependency-injected engine, `index.ts` for the AsyncStorage-wired app engine) owning **Today's Masterpiece**, **Rotation Queue**, **Favorites**, **Wallpaper History**, and persistence.
 - **`wallpaper`**: Wallpaper application, HD Photos saving, and native Android Daily Rotation queue/schedule control.

@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtworkCard } from '../components/ArtworkCard';
 import { useAtelier } from '../context/AtelierContext';
 import type { Artwork } from '../packages/catalog';
-import type { AppliedWallpaperRecord } from '../packages/rotation';
+import type { AppliedWallpaperRecord } from '../packages/rotation/schedule';
 import { colors, radii, spacing } from '../theme/tokens';
 
 interface CollectionScreenProps {

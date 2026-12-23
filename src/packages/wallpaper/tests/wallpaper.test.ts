@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getCuratedHighlights } from '../../catalog';
-import { DEFAULT_SCHEDULE_CONFIG } from '../../rotation';
+import { DEFAULT_SCHEDULE_CONFIG } from '../../rotation/schedule';
 import {
   createWallpaperController,
   type ApplyWallpaperPayload,
