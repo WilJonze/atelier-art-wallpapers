@@ -416,3 +416,260 @@ test('runDailyRotationNow applies native rotation on Android and advances unseen
   assert.equal(previewEngine.getSnapshot().history[0].artwork.id, highlights[2].id);
   assert.equal(previewEngine.getSnapshot().history[0].source, 'daily_auto');
 });
+
+test('updateSchedule racing slow bootstrap hydration is never clobbered by stale museum pool or status', async () => {
+  const highlights = getCuratedHighlights();
+  const staleMasterpieces = [highlights[0], highlights[1]];
+  const ukiyoePool = [highlights[2], highlights[3]];
+
+  let resolveInitialFetch!: (artworks: Artwork[]) => void;
+  const catalog = createFakeCatalog({
+    fetchArtworks: (params) => {
+      if (params.collection === 'ukiyoe') {
+        return Promise.resolve(ukiyoePool);
+      }
+      return new Promise<Artwork[]>((resolve) => {
+        resolveInitialFetch = resolve;
+      });
+    },
+  });
+
+  const kv = createMemoryKv();
+  const wallpaper = createFakeWallpaper({ nativeSupported: true });
+  const engine = createRotationEngine({
+    catalog,
+    kv,
+    wallpaper,
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+
+  const boot = engine.bootstrap();
+  await new Promise((r) => setTimeout(r, 15));
+
+  // User switches collection while initial bootstrap fetch is still pending
+  await engine.updateSchedule({ collection: 'ukiyoe', framing: 'matte' });
+
+  // Stale masterpieces hydration finally returns
+  resolveInitialFetch(staleMasterpieces);
+  await boot;
+
+  const snap = engine.getSnapshot();
+  assert.equal(snap.schedule.collection, 'ukiyoe');
+  assert.equal(snap.schedule.framing, 'matte');
+  assert.deepEqual(
+    snap.dailyPool.map((a) => a.id),
+    ukiyoePool.map((a) => a.id)
+  );
+  // Last synced queue must still be ukiyoe, not stale masterpieces
+  assert.deepEqual(
+    wallpaper.syncedQueues[wallpaper.syncedQueues.length - 1].map((a) => a.id),
+    ukiyoePool.map((a) => a.id)
+  );
+});
+
+test('overlapping updateSchedule calls preserve the latest user choice across KV and native sync', async () => {
+  const highlights = getCuratedHighlights();
+  const ukiyoePool = [highlights[2]];
+  const modernPool = [highlights[4]];
+
+  let resolveUkiyoe!: (artworks: Artwork[]) => void;
+  const catalog = createFakeCatalog({
+    fetchArtworks: (params) => {
+      if (params.collection === 'ukiyoe') {
+        return new Promise<Artwork[]>((resolve) => {
+          resolveUkiyoe = resolve;
+        });
+      }
+      if (params.collection === 'modern') {
+        return Promise.resolve(modernPool);
+      }
+      return Promise.resolve([highlights[0]]);
+    },
+  });
+
+  const kv = createMemoryKv();
+  const wallpaper = createFakeWallpaper({ nativeSupported: true });
+  const engine = createRotationEngine({
+    catalog,
+    kv,
+    wallpaper,
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+
+  await engine.bootstrap();
+  const first = engine.updateSchedule({ collection: 'ukiyoe' });
+  const second = engine.updateSchedule({ collection: 'modern' });
+  await new Promise((r) => setTimeout(r, 10));
+  resolveUkiyoe?.(ukiyoePool);
+  await Promise.all([first, second]);
+
+  assert.equal(engine.getSnapshot().schedule.collection, 'modern');
+  assert.deepEqual(
+    engine.getSnapshot().dailyPool.map((a) => a.id),
+    modernPool.map((a) => a.id)
+  );
+  const persisted = JSON.parse(kv.dump()['atelier:schedule:v1']);
+  assert.equal(persisted.collection, 'modern');
+});
+
+test('same-day Today Masterpiece survives bootstrap and offline launch persists Today Masterpiece for the day', async () => {
+  const highlights = getCuratedHighlights();
+  const pinnedToday = highlights[3];
+
+  // Same-day persisted artwork is preserved despite fresh fetch
+  const sameDayKv = createMemoryKv({
+    'atelier:today:v1': JSON.stringify({
+      dateKey: '2026-12-23',
+      artwork: pinnedToday,
+    }),
+  });
+  const sameDayEngine = createRotationEngine({
+    catalog: createFakeCatalog({ fetchArtworks: async () => [highlights[0], highlights[1]] }),
+    kv: sameDayKv,
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 23, 14, 0, 0),
+  });
+  await sameDayEngine.bootstrap();
+  assert.equal(sameDayEngine.getSnapshot().todayArtwork.id, pinnedToday.id);
+
+  // Offline launch persists initial Today's Masterpiece to KV
+  const offlineKv = createMemoryKv();
+  const offlineEngine = createRotationEngine({
+    catalog: createFakeCatalog({
+      fetchArtworks: async () => {
+        throw new Error('Offline');
+      },
+    }),
+    kv: offlineKv,
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+  await offlineEngine.bootstrap();
+  const persisted = JSON.parse(offlineKv.dump()['atelier:today:v1']);
+  assert.equal(persisted.dateKey, '2026-12-23');
+  assert.equal(persisted.artwork.id, offlineEngine.getSnapshot().todayArtwork.id);
+});
+
+test('bootstrap is single-flight idempotent under React Strict Mode double invocation', async () => {
+  const catalog = createFakeCatalog();
+  const engine = createRotationEngine({
+    catalog,
+    kv: createMemoryKv(),
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+
+  await Promise.all([engine.bootstrap(), engine.bootstrap()]);
+  assert.equal(catalog.calls.length, 1);
+});
+
+test('removing the last Favorite after browsing ukiyoe refreshes masterpieces pool before syncing queue', async () => {
+  const highlights = getCuratedHighlights();
+  const fav = highlights[5];
+  const ukiyoePool = [highlights[2]];
+  const masterpiecesPool = [highlights[0], highlights[1]];
+
+  const catalog = createFakeCatalog({
+    fetchArtworks: async (params) =>
+      params.collection === 'ukiyoe' ? ukiyoePool : masterpiecesPool,
+  });
+  const wallpaper = createFakeWallpaper({ nativeSupported: true });
+  const engine = createRotationEngine({
+    catalog,
+    kv: createMemoryKv({ 'atelier:favorites:v1': JSON.stringify([fav]) }),
+    wallpaper,
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+
+  await engine.bootstrap();
+  await engine.updateSchedule({ collection: 'ukiyoe' });
+  await engine.updateSchedule({ collection: 'favorites' });
+  wallpaper.syncedQueues.length = 0;
+
+  await engine.toggleFavorite(fav);
+
+  assert.equal(engine.getSnapshot().schedule.collection, 'masterpieces');
+  assert.deepEqual(
+    engine.getSnapshot().dailyPool.map((a) => a.id),
+    masterpiecesPool.map((a) => a.id)
+  );
+  assert.deepEqual(
+    wallpaper.syncedQueues[wallpaper.syncedQueues.length - 1].map((a) => a.id),
+    masterpiecesPool.map((a) => a.id)
+  );
+});
+
+test('background Android reconciliation ignores older native runs once a newer manual wallpaper is applied', async () => {
+  const highlights = getCuratedHighlights();
+  const olderNativeArt = highlights[4];
+  const newerManualArt = highlights[1];
+
+  const kv = createMemoryKv({
+    'atelier:history:v1': JSON.stringify([
+      {
+        artwork: newerManualArt,
+        appliedAt: '2026-12-23T09:00:00.000Z',
+        target: 'both',
+        framing: 'cover',
+        source: 'manual',
+      },
+    ]),
+    'atelier:today:v1': JSON.stringify({
+      dateKey: '2026-12-23',
+      artwork: newerManualArt,
+    }),
+  });
+
+  const engine = createRotationEngine({
+    catalog: createFakeCatalog({ fetchArtworks: async () => [olderNativeArt, newerManualArt] }),
+    kv,
+    wallpaper: createFakeWallpaper({
+      nativeSupported: true,
+      initialStatus: {
+        lastArtworkId: olderNativeArt.id,
+        lastArtworkTitle: olderNativeArt.title,
+        lastRunAt: '2026-12-23T07:00:00.000Z',
+      },
+    }),
+    now: () => new Date(2026, 11, 23, 10, 0, 0),
+  });
+
+  await engine.bootstrap();
+
+  assert.equal(engine.getSnapshot().todayArtwork.id, newerManualArt.id);
+  assert.equal(engine.getSnapshot().history[0].artwork.id, newerManualArt.id);
+  assert.equal(engine.getSnapshot().history.length, 1);
+});
+
+test('setTodayArtwork wins over a slow page-2 shuffleTodayArtwork fetch', async () => {
+  const highlights = getCuratedHighlights();
+  const pinnedArt = highlights[6];
+  let resolvePageTwo!: (artworks: Artwork[]) => void;
+
+  const catalog = createFakeCatalog({
+    highlights: [highlights[0]],
+    fetchArtworks: (params) => {
+      if (params.page === 1) return Promise.resolve([highlights[0]]);
+      return new Promise<Artwork[]>((resolve) => {
+        resolvePageTwo = resolve;
+      });
+    },
+  });
+
+  const engine = createRotationEngine({
+    catalog,
+    kv: createMemoryKv(),
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+
+  await engine.bootstrap();
+  const shufflePromise = engine.shuffleTodayArtwork();
+  await new Promise((r) => setTimeout(r, 10));
+
+  await engine.setTodayArtwork(pinnedArt);
+  resolvePageTwo([highlights[2], highlights[3]]);
+  await shufflePromise;
+
+  assert.equal(engine.getSnapshot().todayArtwork.id, pinnedArt.id);
+});

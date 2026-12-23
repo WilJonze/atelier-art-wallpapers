@@ -1,13 +1,22 @@
 import { getCuratedHighlights, type Artwork, type FetchArtworksParams } from '../../catalog';
 import type {
   DailyScheduleConfig,
+  FramingMode,
   ScheduleStatus,
+  WallpaperTarget,
 } from '../schedule';
 import type {
   KeyValueStore,
   RotationCatalogPort,
   RotationWallpaperPort,
 } from '../engine';
+
+export interface AppliedCall {
+  artworkId: string;
+  target: WallpaperTarget;
+  framing: FramingMode;
+  showCaption: boolean;
+}
 
 export function createMemoryKv(initial: Record<string, string> = {}): KeyValueStore & {
   dump(): Record<string, string>;
@@ -58,22 +67,12 @@ export function createFakeWallpaper(options: {
 } = {}): RotationWallpaperPort & {
   syncedQueues: Artwork[][];
   scheduledConfigs: DailyScheduleConfig[];
-  appliedCalls: Array<{
-    artworkId: string;
-    target: string;
-    framing: string;
-    showCaption: boolean;
-  }>;
+  appliedCalls: AppliedCall[];
 } {
   const nativeSupported = options.nativeSupported ?? false;
   const syncedQueues: Artwork[][] = [];
   const scheduledConfigs: DailyScheduleConfig[] = [];
-  const appliedCalls: Array<{
-    artworkId: string;
-    target: string;
-    framing: string;
-    showCaption: boolean;
-  }> = [];
+  const appliedCalls: AppliedCall[] = [];
 
   let status: ScheduleStatus = {
     enabled: true,

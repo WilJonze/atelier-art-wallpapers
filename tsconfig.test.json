@@ -21,7 +21,6 @@
     "src/packages/rotation/lib/schedule.ts",
     "src/packages/rotation/lib/types.ts",
     "src/packages/rotation/lib/persistence.ts",
-    "src/packages/rotation/lib/engineImpl.ts",
     "src/packages/rotation/tests/*.ts",
     "src/packages/wallpaper/controller.ts",
     "src/packages/wallpaper/tests/*.ts"

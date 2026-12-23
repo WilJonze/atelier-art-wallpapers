@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
 import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import type { Artwork } from '../packages/catalog';
-import type { FramingMode } from '../packages/rotation';
+import type { FramingMode } from '../packages/rotation/schedule';
 import { colors } from '../theme/tokens';
 
 interface WallpaperPreviewProps {

@@ -6,39 +6,24 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from 'react';
-import type { Artwork } from '../packages/catalog';
 import {
   createAppRotationEngine,
-  type ApplyWallpaperOverrides,
-  type AppliedWallpaperRecord,
-  type DailyScheduleConfig,
   type RotationEngine,
-  type ScheduleStatus,
+  type RotationSnapshot,
 } from '../packages/rotation';
-import type { WallpaperActionFeedback } from '../packages/wallpaper';
 
-interface AtelierContextValue {
-  ready: boolean;
-  nativeSupported: boolean;
-  todayArtwork: Artwork;
-  dailyPool: Artwork[];
-  favorites: Artwork[];
-  history: AppliedWallpaperRecord[];
-  schedule: DailyScheduleConfig;
-  scheduleStatus: ScheduleStatus;
-  applying: boolean;
-  refreshingDaily: boolean;
-  isFavorite: (artworkId: string) => boolean;
-  toggleFavorite: (artwork: Artwork) => Promise<void>;
-  shuffleTodayArtwork: () => Promise<void>;
-  setTodayArtworkDirectly: (artwork: Artwork) => Promise<void>;
-  applyWallpaper: (
-    artwork: Artwork,
-    overrides?: ApplyWallpaperOverrides
-  ) => Promise<WallpaperActionFeedback>;
-  updateSchedule: (patch: Partial<DailyScheduleConfig>) => Promise<void>;
-  runDailyRotationNow: () => Promise<WallpaperActionFeedback>;
-}
+type AtelierContextValue = RotationSnapshot &
+  Pick<
+    RotationEngine,
+    | 'isFavorite'
+    | 'toggleFavorite'
+    | 'shuffleTodayArtwork'
+    | 'applyWallpaper'
+    | 'updateSchedule'
+    | 'runDailyRotationNow'
+  > & {
+    setTodayArtworkDirectly: RotationEngine['setTodayArtwork'];
+  };
 
 const AtelierContext = createContext<AtelierContextValue | null>(null);
 

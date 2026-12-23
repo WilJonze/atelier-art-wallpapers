@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAtelier } from '../context/AtelierContext';
 import type { Artwork } from '../packages/catalog';
-import type { FramingMode, WallpaperTarget } from '../packages/rotation';
+import type { FramingMode, WallpaperTarget } from '../packages/rotation/schedule';
 import { saveArtworkToDevice } from '../packages/wallpaper';
 import { colors, radii, spacing } from '../theme/tokens';
 import { WallpaperPreview } from './WallpaperPreview';

@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WallpaperPreview } from '../components/WallpaperPreview';
 import { useAtelier } from '../context/AtelierContext';
 import type { Artwork } from '../packages/catalog';
-import { describeSchedule, type FramingMode } from '../packages/rotation';
+import { describeSchedule, type FramingMode } from '../packages/rotation/schedule';
 import { colors, radii, spacing } from '../theme/tokens';
 
 interface TodayScreenProps {
