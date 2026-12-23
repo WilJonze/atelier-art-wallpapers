@@ -28,4 +28,4 @@ Checked automatically by `npm run lint:boundaries` (and included in `npm run che
 
 - **`catalog`**: Museum Open Access archives (Art Institute of Chicago, Cleveland Museum of Art, The Met), Curated Collections, and Curated Highlights.
 - **`rotation`**: Deep Daily Rotation & Personal Collection engine (`schedule.ts` for pure schedule math/types, `engine.ts` for the dependency-injected engine, `index.ts` for the AsyncStorage-wired app engine) owning **Today's Masterpiece**, **Rotation Queue**, **Favorites**, **Wallpaper History**, and persistence.
-- **`wallpaper`**: Wallpaper application, HD Photos saving, and native Android Daily Rotation queue/schedule control.
+- **`wallpaper`**: Deep wallpaper & media controller (`controller.ts` for dependency-injected native/Preview Mode handling, 45-work **Rotation Queue** serialization, **Daily Rotation** scheduling, and high-resolution **Artwork** device saving; `index.ts` for the app-wired default controller).

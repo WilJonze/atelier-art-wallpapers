@@ -9,7 +9,7 @@ import {
 import {
   createWallpaperController,
   type ApplyWallpaperPayload,
-  type MediaSavePort,
+  type DeviceMediaBridge,
   type NativeWallpaperBridge,
 } from '../controller';
 
@@ -105,11 +105,53 @@ function createFakeNativeBridge(options?: {
   };
 }
 
-const fakeMediaPort: MediaSavePort = {
-  async saveArtwork(artwork) {
-    return { ok: true, message: `Saved ${artwork.title}` };
-  },
-};
+interface FakeMediaBridgeHarness {
+  bridge: DeviceMediaBridge;
+  openedUrls: string[];
+  permissionRequests: number;
+  downloads: Array<{ url: string; filename: string }>;
+  savedFileUris: string[];
+}
+
+function createFakeMediaBridge(options?: {
+  isWeb?: boolean;
+  permissionGranted?: boolean;
+}): FakeMediaBridgeHarness {
+  const isWeb = options?.isWeb ?? false;
+  const permissionGranted = options?.permissionGranted ?? true;
+  const openedUrls: string[] = [];
+  let permissionRequests = 0;
+  const downloads: Array<{ url: string; filename: string }> = [];
+  const savedFileUris: string[] = [];
+
+  const bridge: DeviceMediaBridge = {
+    isWeb: () => isWeb,
+    async openUrl(url) {
+      openedUrls.push(url);
+    },
+    async requestGalleryPermission() {
+      permissionRequests += 1;
+      return permissionGranted;
+    },
+    async downloadToCache(url, filename) {
+      downloads.push({ url, filename });
+      return `file:///cache/${filename}`;
+    },
+    async saveFileToGallery(fileUri) {
+      savedFileUris.push(fileUri);
+    },
+  };
+
+  return {
+    bridge,
+    openedUrls,
+    get permissionRequests() {
+      return permissionRequests;
+    },
+    downloads,
+    savedFileUris,
+  };
+}
 
 function makeSyntheticArtworks(count: number): Artwork[] {
   const [template] = getCuratedHighlights();
@@ -125,10 +167,11 @@ function makeSyntheticArtworks(count: number): Artwork[] {
 }
 
 test('applies Artwork natively with full metadata and Display Target confirmation copy', async () => {
-  const harness = createFakeNativeBridge({ supported: true });
+  const nativeHarness = createFakeNativeBridge({ supported: true });
+  const mediaHarness = createFakeMediaBridge();
   const controller = createWallpaperController({
-    nativeBridge: harness.bridge,
-    mediaPort: fakeMediaPort,
+    nativeBridge: nativeHarness.bridge,
+    mediaBridge: mediaHarness.bridge,
   });
   const [artwork] = getCuratedHighlights();
 
@@ -144,7 +187,7 @@ test('applies Artwork natively with full metadata and Display Target confirmatio
   assert.equal(lockFeedback.simulated, false);
   assert.equal(lockFeedback.title, 'Wallpaper Applied');
   assert.equal(lockFeedback.message, `"${artwork.title}" is now set on your Lock screen.`);
-  assert.deepEqual(harness.appliedPayloads[0], {
+  assert.deepEqual(nativeHarness.appliedPayloads[0], {
     artworkId: artwork.id,
     imageUrl: artwork.imageUrl,
     target: 'lock',
@@ -180,10 +223,11 @@ test('degrades all wallpaper and Daily Rotation operations cleanly to Preview Mo
   const fixedNow = new Date(2026, 11, 23, 6, 30, 0, 0);
   const expectedNextSameDay = new Date(2026, 11, 23, 7, 0, 0, 0).toISOString();
   const expectedNextFollowingDay = new Date(2026, 11, 24, 6, 0, 0, 0).toISOString();
+  const mediaHarness = createFakeMediaBridge();
 
   const controller = createWallpaperController({
     nativeBridge: null,
-    mediaPort: fakeMediaPort,
+    mediaBridge: mediaHarness.bridge,
     now: () => fixedNow,
   });
   const [artwork] = getCuratedHighlights();
@@ -249,12 +293,13 @@ test('degrades all wallpaper and Daily Rotation operations cleanly to Preview Mo
 test('falls back consistently to Preview Mode without calling native async methods when support probe throws or returns false', async () => {
   const throwingHarness = createFakeNativeBridge({ throwOnSupportCheck: true });
   const unsupportedHarness = createFakeNativeBridge({ supported: false });
+  const mediaHarness = createFakeMediaBridge();
   const [artwork] = getCuratedHighlights();
 
   for (const harness of [throwingHarness, unsupportedHarness]) {
     const controller = createWallpaperController({
       nativeBridge: harness.bridge,
-      mediaPort: fakeMediaPort,
+      mediaBridge: mediaHarness.bridge,
       now: () => new Date('2026-12-23T10:00:00.000Z'),
     });
 
@@ -283,10 +328,11 @@ test('falls back consistently to Preview Mode without calling native async metho
 });
 
 test('reports Preview Mode feedback if native apply explicitly returns simulated result', async () => {
-  const harness = createFakeNativeBridge({ supported: true, simulatedApply: true });
+  const nativeHarness = createFakeNativeBridge({ supported: true, simulatedApply: true });
+  const mediaHarness = createFakeMediaBridge();
   const controller = createWallpaperController({
-    nativeBridge: harness.bridge,
-    mediaPort: fakeMediaPort,
+    nativeBridge: nativeHarness.bridge,
+    mediaBridge: mediaHarness.bridge,
   });
   const [artwork] = getCuratedHighlights();
 
@@ -304,19 +350,20 @@ test('reports Preview Mode feedback if native apply explicitly returns simulated
 });
 
 test('compacts and caps Rotation Queue JSON to 45 works when syncing natively', async () => {
-  const harness = createFakeNativeBridge({ supported: true });
+  const nativeHarness = createFakeNativeBridge({ supported: true });
+  const mediaHarness = createFakeMediaBridge();
   const controller = createWallpaperController({
-    nativeBridge: harness.bridge,
-    mediaPort: fakeMediaPort,
+    nativeBridge: nativeHarness.bridge,
+    mediaBridge: mediaHarness.bridge,
   });
 
   const artworks = makeSyntheticArtworks(60);
   const synced = await controller.syncRotationQueue(artworks);
 
   assert.equal(synced, true);
-  assert.equal(harness.syncedQueuePayloads.length, 1);
+  assert.equal(nativeHarness.syncedQueuePayloads.length, 1);
 
-  const parsed = JSON.parse(harness.syncedQueuePayloads[0]) as Record<string, unknown>[];
+  const parsed = JSON.parse(nativeHarness.syncedQueuePayloads[0]) as Record<string, unknown>[];
   assert.equal(parsed.length, 45);
   assert.deepEqual(parsed[0], {
     id: 'museum-1',
@@ -330,10 +377,11 @@ test('compacts and caps Rotation Queue JSON to 45 works when syncing natively', 
 });
 
 test('delegates Daily Rotation schedule, status, and immediate run to native bridge when supported', async () => {
-  const harness = createFakeNativeBridge({ supported: true });
+  const nativeHarness = createFakeNativeBridge({ supported: true });
+  const mediaHarness = createFakeMediaBridge();
   const controller = createWallpaperController({
-    nativeBridge: harness.bridge,
-    mediaPort: fakeMediaPort,
+    nativeBridge: nativeHarness.bridge,
+    mediaBridge: mediaHarness.bridge,
   });
 
   const pauseConfig: DailyScheduleConfig = {
@@ -344,15 +392,15 @@ test('delegates Daily Rotation schedule, status, and immediate run to native bri
   const scheduled = await controller.scheduleDailyRotation(pauseConfig);
   assert.equal(scheduled.enabled, false);
   assert.equal(scheduled.nativeSupported, true);
-  assert.deepEqual(harness.scheduledConfigs, [pauseConfig]);
+  assert.deepEqual(nativeHarness.scheduledConfigs, [pauseConfig]);
 
   const status = await controller.getRotationStatus(pauseConfig);
-  assert.equal(harness.statusCalls, 1);
+  assert.equal(nativeHarness.statusCalls, 1);
   assert.equal(status.nativeSupported, true);
   assert.equal(status.lastArtworkId, 'aic-28560');
 
   const rotated = await controller.runDailyRotationNow();
-  assert.equal(harness.runNowCalls, 1);
+  assert.equal(nativeHarness.runNowCalls, 1);
   assert.deepEqual(rotated, {
     success: true,
     artworkId: 'aic-28560',
@@ -360,4 +408,75 @@ test('delegates Daily Rotation schedule, status, and immediate run to native bri
     artist: 'Vincent van Gogh',
     appliedAt: '2026-12-23T12:05:00.000Z',
   });
+});
+
+test('saves Artwork on Web by opening full-resolution URL in a new tab without touching gallery permissions or cache', async () => {
+  const mediaHarness = createFakeMediaBridge({ isWeb: true });
+  const controller = createWallpaperController({
+    nativeBridge: null,
+    mediaBridge: mediaHarness.bridge,
+  });
+  const [artwork] = getCuratedHighlights();
+
+  const result = await controller.saveArtworkToDevice(artwork);
+
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Opened full-resolution artwork in a new tab so you can save it.',
+  });
+  assert.deepEqual(mediaHarness.openedUrls, [artwork.imageUrl]);
+  assert.equal(mediaHarness.permissionRequests, 0);
+  assert.equal(mediaHarness.downloads.length, 0);
+  assert.equal(mediaHarness.savedFileUris.length, 0);
+});
+
+test('returns permission-required failure without downloading when native gallery permission is denied', async () => {
+  const mediaHarness = createFakeMediaBridge({ isWeb: false, permissionGranted: false });
+  const controller = createWallpaperController({
+    nativeBridge: null,
+    mediaBridge: mediaHarness.bridge,
+  });
+  const [artwork] = getCuratedHighlights();
+
+  const result = await controller.saveArtworkToDevice(artwork);
+
+  assert.deepEqual(result, {
+    ok: false,
+    message: 'Gallery permission is required to save high-resolution artworks.',
+  });
+  assert.equal(mediaHarness.permissionRequests, 1);
+  assert.equal(mediaHarness.openedUrls.length, 0);
+  assert.equal(mediaHarness.downloads.length, 0);
+  assert.equal(mediaHarness.savedFileUris.length, 0);
+});
+
+test('sanitizes Artwork identifier, downloads to cache, and saves to Photos when native gallery permission is granted', async () => {
+  const mediaHarness = createFakeMediaBridge({ isWeb: false, permissionGranted: true });
+  const controller = createWallpaperController({
+    nativeBridge: null,
+    mediaBridge: mediaHarness.bridge,
+  });
+  const [template] = getCuratedHighlights();
+  const artwork: Artwork = {
+    ...template,
+    id: 'met/2026:123?v=2#raw',
+    title: 'Water Lilies',
+  };
+
+  const result = await controller.saveArtworkToDevice(artwork);
+
+  assert.deepEqual(result, {
+    ok: true,
+    message: 'Saved "Water Lilies" in high resolution to your Photos.',
+  });
+  assert.equal(mediaHarness.permissionRequests, 1);
+  assert.deepEqual(mediaHarness.downloads, [
+    {
+      url: artwork.imageUrl,
+      filename: 'atelier_met_2026_123_v_2_raw.jpg',
+    },
+  ]);
+  assert.deepEqual(mediaHarness.savedFileUris, [
+    'file:///cache/atelier_met_2026_123_v_2_raw.jpg',
+  ]);
 });

@@ -41,6 +41,11 @@ export interface RunDailyRotationResult {
   appliedAt: string;
 }
 
+export interface SaveArtworkResult {
+  ok: boolean;
+  message: string;
+}
+
 export interface NativeWallpaperBridge {
   isNativeWallpaperSupported(): boolean;
   applyWallpaperAsync(options: ApplyWallpaperPayload): Promise<ApplyWallpaperResult>;
@@ -50,13 +55,17 @@ export interface NativeWallpaperBridge {
   runDailyRotationNowAsync(): Promise<RunDailyRotationResult>;
 }
 
-export interface MediaSavePort {
-  saveArtwork(artwork: Artwork): Promise<{ ok: boolean; message: string }>;
+export interface DeviceMediaBridge {
+  isWeb(): boolean;
+  openUrl(url: string): Promise<void>;
+  requestGalleryPermission(): Promise<boolean>;
+  downloadToCache(url: string, filename: string): Promise<string>;
+  saveFileToGallery(fileUri: string): Promise<void>;
 }
 
 export interface WallpaperControllerDeps {
   nativeBridge: NativeWallpaperBridge | null;
-  mediaPort: MediaSavePort;
+  mediaBridge: DeviceMediaBridge;
   now?: () => Date;
 }
 
@@ -78,7 +87,7 @@ export interface WallpaperActionFeedback {
 export interface WallpaperController {
   isNativeWallpaperSupported(): boolean;
   applyArtworkWallpaper(params: ApplyArtworkParams): Promise<WallpaperActionFeedback>;
-  saveArtworkToDevice(artwork: Artwork): Promise<{ ok: boolean; message: string }>;
+  saveArtworkToDevice(artwork: Artwork): Promise<SaveArtworkResult>;
   syncRotationQueue(artworks: Artwork[]): Promise<boolean>;
   scheduleDailyRotation(config: DailyScheduleConfig): Promise<ScheduleStatus>;
   getRotationStatus(fallbackConfig?: DailyScheduleConfig): Promise<ScheduleStatus>;
@@ -113,10 +122,15 @@ function serializeRotationQueue(artworks: Artwork[]): string {
   return JSON.stringify(compactQueue);
 }
 
+function buildSafeCacheFilename(artworkId: string): string {
+  const safeSlug = artworkId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `atelier_${safeSlug}.jpg`;
+}
+
 export function createWallpaperController(
   deps: WallpaperControllerDeps
 ): WallpaperController {
-  const { nativeBridge, mediaPort } = deps;
+  const { nativeBridge, mediaBridge } = deps;
   const now = deps.now ?? (() => new Date());
 
   function hasNativeSupport(): boolean {
@@ -190,8 +204,31 @@ export function createWallpaperController(
       };
     },
 
-    saveArtworkToDevice(artwork: Artwork) {
-      return mediaPort.saveArtwork(artwork);
+    async saveArtworkToDevice(artwork: Artwork): Promise<SaveArtworkResult> {
+      if (mediaBridge.isWeb()) {
+        await mediaBridge.openUrl(artwork.imageUrl);
+        return {
+          ok: true,
+          message: 'Opened full-resolution artwork in a new tab so you can save it.',
+        };
+      }
+
+      const granted = await mediaBridge.requestGalleryPermission();
+      if (!granted) {
+        return {
+          ok: false,
+          message: 'Gallery permission is required to save high-resolution artworks.',
+        };
+      }
+
+      const filename = buildSafeCacheFilename(artwork.id);
+      const localUri = await mediaBridge.downloadToCache(artwork.imageUrl, filename);
+      await mediaBridge.saveFileToGallery(localUri);
+
+      return {
+        ok: true,
+        message: `Saved "${artwork.title}" in high resolution to your Photos.`,
+      };
     },
 
     async syncRotationQueue(artworks: Artwork[]): Promise<boolean> {

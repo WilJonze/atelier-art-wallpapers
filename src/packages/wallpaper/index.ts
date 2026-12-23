@@ -4,7 +4,7 @@ import { deviceMediaAdapter } from './lib/mediaAdapter';
 
 const defaultController = createWallpaperController({
   nativeBridge: getNativeWallpaperModule(),
-  mediaPort: deviceMediaAdapter,
+  mediaBridge: deviceMediaAdapter,
 });
 
 export const isNativeWallpaperSupported = defaultController.isNativeWallpaperSupported;
