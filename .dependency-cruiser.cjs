@@ -66,8 +66,8 @@ module.exports = {
     {
       name: 'no-native-modules-importing-packages',
       comment:
-        'Local native modules under modules/ are low-level bindings and must not import from src/packages/ (promote to error in Candidate 2).',
-      severity: 'warn',
+        'Local native modules under modules/ are low-level bindings and must not import from src/packages/.',
+      severity: 'error',
       from: { path: '^modules/' },
       to: { path: `^${R}/` },
     },

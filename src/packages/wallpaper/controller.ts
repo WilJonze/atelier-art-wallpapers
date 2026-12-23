@@ -7,6 +7,11 @@ import {
   type WallpaperTarget,
 } from '../rotation/schedule';
 
+const MAX_ROTATION_QUEUE_SIZE = 45;
+
+const PREVIEW_MODE_MESSAGE =
+  'Saved to wallpaper history! To apply wallpapers directly to your Android home/lock screen and enable background daily rotation, build and install the Android APK (see README).';
+
 export interface ApplyWallpaperPayload {
   artworkId: string;
   imageUrl: string;
@@ -36,18 +41,23 @@ export interface RunDailyRotationResult {
   appliedAt: string;
 }
 
-export interface NativeWallpaperPort {
+export interface NativeWallpaperBridge {
   isNativeWallpaperSupported(): boolean;
   applyWallpaperAsync(options: ApplyWallpaperPayload): Promise<ApplyWallpaperResult>;
-  syncArtworkQueueAsync(artworks: Artwork[]): Promise<boolean>;
+  syncArtworkQueueAsync(artworksJson: string): Promise<boolean>;
   scheduleDailyRotationAsync(config: DailyScheduleConfig): Promise<ScheduleStatus>;
-  cancelDailyRotationAsync(): Promise<ScheduleStatus>;
-  getScheduleStatusAsync(fallbackConfig?: DailyScheduleConfig): Promise<ScheduleStatus>;
-  runDailyRotationNowAsync(): Promise<RunDailyRotationResult | null>;
+  getScheduleStatusAsync(): Promise<ScheduleStatus>;
+  runDailyRotationNowAsync(): Promise<RunDailyRotationResult>;
 }
 
 export interface MediaSavePort {
   saveArtwork(artwork: Artwork): Promise<{ ok: boolean; message: string }>;
+}
+
+export interface WallpaperControllerDeps {
+  nativeBridge: NativeWallpaperBridge | null;
+  mediaPort: MediaSavePort;
+  now?: () => Date;
 }
 
 export interface ApplyArtworkParams {
@@ -71,27 +81,91 @@ export interface WallpaperController {
   saveArtworkToDevice(artwork: Artwork): Promise<{ ok: boolean; message: string }>;
   syncRotationQueue(artworks: Artwork[]): Promise<boolean>;
   scheduleDailyRotation(config: DailyScheduleConfig): Promise<ScheduleStatus>;
-  cancelDailyRotation(): Promise<ScheduleStatus>;
   getRotationStatus(fallbackConfig?: DailyScheduleConfig): Promise<ScheduleStatus>;
   runDailyRotationNow(): Promise<RunDailyRotationResult | null>;
 }
 
+function formatDisplayTargetLabel(target: WallpaperTarget): string {
+  if (target === 'both') return 'Home & Lock screen';
+  if (target === 'lock') return 'Lock screen';
+  return 'Home screen';
+}
+
+function buildPreviewFeedback(result: ApplyWallpaperResult): WallpaperActionFeedback {
+  return {
+    ok: true,
+    simulated: true,
+    title: 'Preview Mode',
+    message: PREVIEW_MODE_MESSAGE,
+    result,
+  };
+}
+
+function serializeRotationQueue(artworks: Artwork[]): string {
+  const compactQueue = artworks.slice(0, MAX_ROTATION_QUEUE_SIZE).map((artwork) => ({
+    id: artwork.id,
+    title: artwork.title,
+    artist: artwork.artist,
+    date: artwork.date,
+    imageUrl: artwork.imageUrl,
+    dominantColor: artwork.dominantColor,
+  }));
+  return JSON.stringify(compactQueue);
+}
+
 export function createWallpaperController(
-  nativePort: NativeWallpaperPort,
-  mediaPort: MediaSavePort
+  deps: WallpaperControllerDeps
 ): WallpaperController {
+  const { nativeBridge, mediaPort } = deps;
+  const now = deps.now ?? (() => new Date());
+
+  function hasNativeSupport(): boolean {
+    if (!nativeBridge) {
+      return false;
+    }
+    try {
+      return Boolean(nativeBridge.isNativeWallpaperSupported());
+    } catch {
+      return false;
+    }
+  }
+
+  function buildPreviewScheduleStatus(config?: DailyScheduleConfig): ScheduleStatus {
+    const enabled = Boolean(config?.enabled);
+    const nextRunAt =
+      enabled && config
+        ? computeNextRunDate(config.hour, config.minute, now()).toISOString()
+        : null;
+    return {
+      enabled,
+      nativeSupported: false,
+      nextRunAt,
+      lastRunAt: null,
+      lastArtworkId: null,
+      lastArtworkTitle: null,
+      lastError: null,
+    };
+  }
+
   return {
     isNativeWallpaperSupported(): boolean {
-      return nativePort.isNativeWallpaperSupported();
+      return hasNativeSupport();
     },
 
     async applyArtworkWallpaper(
       params: ApplyArtworkParams
     ): Promise<WallpaperActionFeedback> {
       const { artwork, target, framing, showCaption } = params;
-      const nativeSupported = nativePort.isNativeWallpaperSupported();
 
-      const result = await nativePort.applyWallpaperAsync({
+      if (!hasNativeSupport() || !nativeBridge) {
+        return buildPreviewFeedback({
+          success: true,
+          simulated: true,
+          appliedAt: now().toISOString(),
+        });
+      }
+
+      const result = await nativeBridge.applyWallpaperAsync({
         artworkId: artwork.id,
         imageUrl: artwork.imageUrl,
         target,
@@ -103,29 +177,15 @@ export function createWallpaperController(
         matteColor: artwork.dominantColor,
       });
 
-      if (result.simulated || !nativeSupported) {
-        return {
-          ok: true,
-          simulated: true,
-          title: 'Preview Mode',
-          message:
-            'Saved to wallpaper history! To apply wallpapers directly to your Android home/lock screen and enable background daily rotation, build and install the Android APK (see README).',
-          result,
-        };
+      if (result.simulated) {
+        return buildPreviewFeedback(result);
       }
-
-      const targetLabel =
-        target === 'both'
-          ? 'Home & Lock screen'
-          : target === 'lock'
-            ? 'Lock screen'
-            : 'Home screen';
 
       return {
         ok: true,
         simulated: false,
         title: 'Wallpaper Applied',
-        message: `"${artwork.title}" is now set on your ${targetLabel}.`,
+        message: `"${artwork.title}" is now set on your ${formatDisplayTargetLabel(target)}.`,
         result,
       };
     },
@@ -134,37 +194,34 @@ export function createWallpaperController(
       return mediaPort.saveArtwork(artwork);
     },
 
-    syncRotationQueue(artworks: Artwork[]) {
-      return nativePort.syncArtworkQueueAsync(artworks);
+    async syncRotationQueue(artworks: Artwork[]): Promise<boolean> {
+      if (!hasNativeSupport() || !nativeBridge) {
+        return false;
+      }
+      return nativeBridge.syncArtworkQueueAsync(serializeRotationQueue(artworks));
     },
 
     async scheduleDailyRotation(config: DailyScheduleConfig): Promise<ScheduleStatus> {
-      if (!nativePort.isNativeWallpaperSupported()) {
-        return {
-          enabled: config.enabled,
-          nativeSupported: false,
-          nextRunAt: config.enabled
-            ? computeNextRunDate(config.hour, config.minute).toISOString()
-            : null,
-          lastRunAt: null,
-          lastArtworkId: null,
-          lastArtworkTitle: null,
-          lastError: null,
-        };
+      if (!hasNativeSupport() || !nativeBridge) {
+        return buildPreviewScheduleStatus(config);
       }
-      return nativePort.scheduleDailyRotationAsync(config);
+      return nativeBridge.scheduleDailyRotationAsync(config);
     },
 
-    cancelDailyRotation() {
-      return nativePort.cancelDailyRotationAsync();
+    async getRotationStatus(
+      fallbackConfig?: DailyScheduleConfig
+    ): Promise<ScheduleStatus> {
+      if (!hasNativeSupport() || !nativeBridge) {
+        return buildPreviewScheduleStatus(fallbackConfig);
+      }
+      return nativeBridge.getScheduleStatusAsync();
     },
 
-    getRotationStatus(fallbackConfig?: DailyScheduleConfig) {
-      return nativePort.getScheduleStatusAsync(fallbackConfig);
-    },
-
-    runDailyRotationNow() {
-      return nativePort.runDailyRotationNowAsync();
+    async runDailyRotationNow(): Promise<RunDailyRotationResult | null> {
+      if (!hasNativeSupport() || !nativeBridge) {
+        return null;
+      }
+      return nativeBridge.runDailyRotationNowAsync();
     },
   };
 }
