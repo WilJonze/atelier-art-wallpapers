@@ -1,0 +1,47 @@
+import type { Artwork, CollectionId } from '../../catalog';
+
+export type WallpaperTarget = 'both' | 'home' | 'lock';
+
+export type FramingMode = 'cover' | 'matte' | 'blur';
+
+export interface DailyScheduleConfig {
+  enabled: boolean;
+  hour: number; // 0-23
+  minute: number; // 0-59
+  target: WallpaperTarget;
+  framing: FramingMode;
+  showCaption: boolean;
+  collection: CollectionId;
+  wifiOnly: boolean;
+  preferPortrait: boolean;
+}
+
+export interface AppliedWallpaperRecord {
+  artwork: Artwork;
+  appliedAt: string; // ISO timestamp
+  target: WallpaperTarget;
+  framing: FramingMode;
+  source: 'manual' | 'daily_auto';
+}
+
+export interface ScheduleStatus {
+  enabled: boolean;
+  nativeSupported: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastArtworkId: string | null;
+  lastArtworkTitle: string | null;
+  lastError: string | null;
+}
+
+export const DEFAULT_SCHEDULE_CONFIG: DailyScheduleConfig = {
+  enabled: true,
+  hour: 7,
+  minute: 0,
+  target: 'both',
+  framing: 'cover',
+  showCaption: false,
+  collection: 'masterpieces',
+  wifiOnly: false,
+  preferPortrait: false,
+};

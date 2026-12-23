@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Atelier",
+    "slug": "atelier-art-wallpapers",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0B0E",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.atelier.artwallpapers"
+    },
+    "android": {
+      "package": "com.atelier.artwallpapers",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0B0E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.SET_WALLPAPER",
+        "android.permission.SET_WALLPAPER_HINTS",
+        "android.permission.INTERNET",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-image",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Atelier to save high-resolution museum artworks to your photo gallery.",
+          "savePhotosPermission": "Allow Atelier to save high-resolution museum artworks to your photo gallery.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
+    ]
+  }
+}

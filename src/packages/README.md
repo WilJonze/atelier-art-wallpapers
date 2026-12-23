@@ -1,0 +1,32 @@
+# Packages (Deep Modules)
+
+Every folder directly under `src/packages/` is a **deep module**: substantial behaviour behind a small public interface.
+
+## Layout
+
+```text
+src/packages/
+  <name>/
+    index.ts        ← public entry point (app-wired default)
+    controller.ts   ← optional second entry point (pure / dependency-injected)
+    lib/            ← private implementation (hidden from outside)
+    tests/          ← co-located tests & fixtures (private, import entry points only)
+```
+
+Prefer exposing a few focused root entry points (e.g. `index.ts` and `controller.ts`) instead of a giant barrel file that re-exports a whole subtree.
+
+## Enforced Boundary Rules
+
+Checked automatically by `npm run lint:boundaries` (and included in `npm run check`):
+
+1. **Entry-point boundary from app**: App code (`App.tsx`, `src/screens/`, `src/components/`, `src/context/`) may import only a package's root entry points, never anything inside its subfolders.
+2. **Entry-point boundary across packages**: A package's internal files import each other freely, but cross into other packages only through their root entry points.
+3. **Tests through entry points**: Files in `src/packages/<name>/tests/` test through public entry points (`../index`, `../controller`, or another package's entry point) and their own `tests/` fixtures — never `../lib/*`.
+4. **No circular dependencies**: Value-level dependency cycles are forbidden.
+
+## Packages in Atelier
+
+- **`catalog`**: Museum Open Access archives (Art Institute of Chicago, Cleveland Museum of Art, The Met), Curated Collections, and Curated Highlights.
+- **`rotation`**: Daily Rotation schedule calculations, next-run formatting, and unseen-first daily Artwork selection.
+- **`storage`**: Local persistence for Favorites, Wallpaper History, schedule config, and Today's Masterpiece.
+- **`wallpaper`**: Wallpaper application, HD Photos saving, and native Android Daily Rotation queue/schedule control.
