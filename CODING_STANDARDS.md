@@ -1,0 +1,27 @@
+# Coding Standards
+
+Concise repository standards enforced alongside `npm run check` during `/code-review`.
+
+## Domain Language & Decisions
+
+- Use canonical terms from [`GLOSSARY.md`](./GLOSSARY.md) in filenames, types, functions, test names, and issue titles. Do not drift into listed `_Avoid_` synonyms.
+- Respect architectural decisions in [`docs/adr/`](./docs/adr/). If a change contradicts an ADR, surface the conflict explicitly and update or supersede the ADR rather than deviating silently.
+
+## Deep Modules & Seams
+
+- Business logic lives in deep modules under [`src/packages/`](./src/packages/README.md).
+- Keep public interfaces small: expose focused root entry points (`index.ts`, `controller.ts`) and hide implementation in `lib/`. Do not add re-export barrel files.
+- Do not introduce a port or adapter unless at least two real adapters exist (typically production + test).
+- Screens and UI modules render state and forward user intent; they do not own **Rotation Queue** selection, museum query assembly, or storage serialization.
+
+## Testing
+
+- Tests live in `src/packages/<name>/tests/` and exercise only the module's public entry points — never `lib/` internals.
+- Assertions verify observable outcomes against independent literals or fixtures, never recomputed formulas.
+- Every bug fix includes a regression test that fails before the fix and passes after it.
+
+## Expo & Native Android
+
+- Verify Expo SDK APIs against installed package types or `npx @expo/agent-cli docs:search` instead of assuming older SDK APIs.
+- Keep `modules/expo-art-wallpaper` gracefully optional on Web and Expo Go (`requireOptionalNativeModule`); Preview Mode must never throw when the native module is absent.
+- Never hardcode or commit secrets, tokens, or unverified third-party image URLs.
