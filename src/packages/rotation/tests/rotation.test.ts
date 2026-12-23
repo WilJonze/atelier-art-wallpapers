@@ -8,7 +8,7 @@ import {
   formatCountdown,
   formatTime12Hour,
   pickDailyArtwork,
-} from '../index';
+} from '../schedule';
 
 test('computeNextRunDate schedules same day when time is ahead and next day when time has passed', () => {
   const morning = new Date(2026, 11, 22, 6, 30, 0, 0);

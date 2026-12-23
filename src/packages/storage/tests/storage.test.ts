@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getCuratedHighlights } from '../../catalog';
-import { DEFAULT_SCHEDULE_CONFIG, type AppliedWallpaperRecord } from '../../rotation';
+import { DEFAULT_SCHEDULE_CONFIG, type AppliedWallpaperRecord } from '../../rotation/schedule';
 import { createAtelierStorage, type KeyValueStore } from '../controller';
 
 function createMemoryKv(): KeyValueStore {

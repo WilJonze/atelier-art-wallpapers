@@ -3,7 +3,7 @@ import {
   DEFAULT_SCHEDULE_CONFIG,
   type AppliedWallpaperRecord,
   type DailyScheduleConfig,
-} from '../rotation';
+} from '../rotation/schedule';
 import { getLocalDateKey, MAX_HISTORY_ENTRIES, STORAGE_KEYS } from './lib/keys';
 
 export { getLocalDateKey };
