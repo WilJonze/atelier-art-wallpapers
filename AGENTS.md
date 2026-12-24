@@ -26,9 +26,10 @@ Docs: https://docs.expo.dev/eas/index.md
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library, run `npx @expo/agent-cli status` to learn whether the app is compatible with Expo Go or needs a development build.
-- Install packages with `npx @expo/agent-cli install <package>`, never with npm, yarn, pnpm, or bun add. It resolves SDK-compatible versions.
+- Expo Go only includes its bundled native modules. After adding a library, run `npx -y @expo/agent-cli status` to learn whether the app is compatible with Expo Go or needs a development build.
+- Install packages with `npx -y @expo/agent-cli install <package>`, never with npm, yarn, pnpm, or bun add. It resolves SDK-compatible versions.
 - Before you declare a task done, run `npm run check` (`typecheck`, `lint:boundaries`, `lint:deprecated`, and `test`).
+- After every PR merge to `main`, run `/retro` before starting the next task.
 - Whenever you delete or rename a file, grep the repository (including `README.md`, `AGENTS.md`, `src/packages/README.md`, and config files) to remove stale references before committing.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies.
 
