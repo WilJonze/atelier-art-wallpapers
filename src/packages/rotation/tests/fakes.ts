@@ -38,19 +38,28 @@ export function createMemoryKv(initial: Record<string, string> = {}): KeyValueSt
 export function createFakeCatalog(options: {
   highlights?: Artwork[];
   fetchArtworks?: (params: FetchArtworksParams) => Promise<Artwork[]>;
+  lookupArtworks?: Artwork[];
 } = {}): RotationCatalogPort & { calls: FetchArtworksParams[] } {
   const highlights = options.highlights ?? getCuratedHighlights();
   const calls: FetchArtworksParams[] = [];
+  const knownById = new Map<string, Artwork>();
+  for (const artwork of [...highlights, ...(options.lookupArtworks ?? [])]) {
+    knownById.set(artwork.id, artwork);
+  }
 
   return {
     calls,
     getCuratedHighlights: () => [...highlights],
+    getArtworkById: (artworkId: string) => knownById.get(artworkId.trim()),
     async fetchArtworks(params) {
       calls.push(params);
-      if (options.fetchArtworks) {
-        return options.fetchArtworks(params);
+      const results = options.fetchArtworks
+        ? await options.fetchArtworks(params)
+        : [...highlights];
+      for (const artwork of results) {
+        knownById.set(artwork.id, artwork);
       }
-      return [...highlights];
+      return results;
     },
   };
 }

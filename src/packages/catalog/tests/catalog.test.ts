@@ -172,3 +172,42 @@ test('catalog falls back to bundled Curated Highlights when museums are unreacha
   assert.equal(results.length, getCuratedHighlights().length);
   assert.ok(getCollections().length >= 7);
 });
+
+test('catalog resolves bundled Curated Highlights by ID before any network fetch and rejects blank or unknown IDs', () => {
+  const catalog = createCatalog({
+    fetch: async () => {
+      throw new Error('should not fetch');
+    },
+  });
+
+  const highlight = getCuratedHighlights()[0];
+  assert.equal(catalog.getArtworkById(highlight.id)?.title, highlight.title);
+  assert.equal(catalog.getArtworkById(''), undefined);
+  assert.equal(catalog.getArtworkById('   '), undefined);
+  assert.equal(catalog.getArtworkById('aic-does-not-exist'), undefined);
+});
+
+test('catalog remembers fetched Artworks across queries and evicts oldest entries without evicting Curated Highlights', async () => {
+  const catalog = createCatalog({
+    fetch: createFakeMuseumFetch(),
+    maxRememberedArtworks: 2,
+  });
+
+  const highlight = getCuratedHighlights()[0];
+  const fetched = await catalog.fetchArtworks({
+    query: 'Monet',
+    source: 'all',
+    page: 1,
+  });
+
+  // 3 Artworks fetched ['aic-101', 'cma-202', 'met-301'] with maxRememberedArtworks: 2
+  // Oldest ('aic-101') is evicted, newest two remain, and Curated Highlight stays available.
+  assert.deepEqual(
+    fetched.map((artwork) => artwork.id),
+    ['aic-101', 'cma-202', 'met-301']
+  );
+  assert.equal(catalog.getArtworkById('aic-101'), undefined);
+  assert.equal(catalog.getArtworkById('cma-202')?.title, 'Water Lilies (Agapanthus)');
+  assert.equal(catalog.getArtworkById('met-301')?.title, 'Wheat Field with Cypresses');
+  assert.equal(catalog.getArtworkById(highlight.id)?.id, highlight.id);
+});

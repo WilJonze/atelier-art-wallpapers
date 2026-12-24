@@ -31,15 +31,47 @@ export interface FetchArtworksParams {
 
 export interface Catalog {
   fetchArtworks(params: FetchArtworksParams): Promise<Artwork[]>;
+  getArtworkById(artworkId: string): Artwork | undefined;
   getCuratedHighlights(): Artwork[];
   getCollections(): CollectionDefinition[];
   getCollectionById(id: CollectionId): CollectionDefinition;
 }
 
-const defaultFetch: FetchLike = (input, init) => fetch(input, init);
+export interface CreateCatalogDeps {
+  fetch?: FetchLike;
+  maxRememberedArtworks?: number;
+}
 
-export function createCatalog(deps: { fetch?: FetchLike } = {}): Catalog {
+const DEFAULT_MAX_REMEMBERED_ARTWORKS = 500;
+const defaultFetch: FetchLike = (input, init) => fetch(input, init);
+const curatedById = new Map<string, Artwork>(
+  CURATED_HIGHLIGHTS.map((artwork) => [artwork.id, artwork])
+);
+
+export function createCatalog(deps: CreateCatalogDeps = {}): Catalog {
   const fetchFn = deps.fetch ?? defaultFetch;
+  const maxRememberedArtworks = Math.max(
+    0,
+    deps.maxRememberedArtworks ?? DEFAULT_MAX_REMEMBERED_ARTWORKS
+  );
+  const rememberedArtworks = new Map<string, Artwork>();
+
+  function rememberArtworks(artworks: Artwork[]): void {
+    if (maxRememberedArtworks === 0) return;
+
+    for (const artwork of artworks) {
+      if (curatedById.has(artwork.id)) continue;
+      if (rememberedArtworks.has(artwork.id)) {
+        rememberedArtworks.delete(artwork.id);
+      }
+      rememberedArtworks.set(artwork.id, artwork);
+      while (rememberedArtworks.size > maxRememberedArtworks) {
+        const oldestKey = rememberedArtworks.keys().next().value;
+        if (oldestKey === undefined) break;
+        rememberedArtworks.delete(oldestKey);
+      }
+    }
+  }
 
   return {
     async fetchArtworks(params: FetchArtworksParams): Promise<Artwork[]> {
@@ -100,7 +132,23 @@ export function createCatalog(deps: { fetch?: FetchLike } = {}): Catalog {
         merged = [...CURATED_HIGHLIGHTS];
       }
 
-      return sortByOrientationPreference(merged, Boolean(params.preferPortrait));
+      const sorted = sortByOrientationPreference(merged, Boolean(params.preferPortrait));
+      rememberArtworks(sorted);
+      return sorted;
+    },
+
+    getArtworkById(artworkId: string): Artwork | undefined {
+      const trimmedId = artworkId.trim();
+      if (!trimmedId) return undefined;
+
+      const remembered = rememberedArtworks.get(trimmedId);
+      if (remembered) {
+        rememberedArtworks.delete(trimmedId);
+        rememberedArtworks.set(trimmedId, remembered);
+        return remembered;
+      }
+
+      return curatedById.get(trimmedId);
     },
 
     getCuratedHighlights(): Artwork[] {
@@ -120,6 +168,7 @@ export function createCatalog(deps: { fetch?: FetchLike } = {}): Catalog {
 const defaultCatalog = createCatalog();
 
 export const fetchArtworks = defaultCatalog.fetchArtworks;
+export const getArtworkById = defaultCatalog.getArtworkById;
 export const getCuratedHighlights = defaultCatalog.getCuratedHighlights;
 export const getCollections = defaultCatalog.getCollections;
 export const getCollectionById = defaultCatalog.getCollectionById;

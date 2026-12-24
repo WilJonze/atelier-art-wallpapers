@@ -673,3 +673,66 @@ test('setTodayArtwork wins over a slow page-2 shuffleTodayArtwork fetch', async 
 
   assert.equal(engine.getSnapshot().todayArtwork.id, pinnedArt.id);
 });
+
+test('findArtworkById resolves Today Masterpiece, hydrated Favorites, Wallpaper History, Rotation Queue, and catalog Artworks', async () => {
+  const highlights = getCuratedHighlights();
+  const persistedFavorite: Artwork = {
+    ...highlights[1],
+    id: 'cma-fav-701',
+    title: 'Persisted Favorite Canvas',
+  };
+  const persistedHistoryArt: Artwork = {
+    ...highlights[2],
+    id: 'met-hist-802',
+    title: 'Persisted History Masterwork',
+  };
+  const queueArt: Artwork = {
+    ...highlights[3],
+    id: 'aic-queue-903',
+    title: 'Queued Museum Painting',
+  };
+  const exploreArt: Artwork = {
+    ...highlights[4],
+    id: 'aic-explore-904',
+    title: 'Browsed Explore Painting',
+  };
+
+  const kv = createMemoryKv({
+    'atelier:favorites:v1': JSON.stringify([persistedFavorite]),
+    'atelier:history:v1': JSON.stringify([
+      {
+        artwork: persistedHistoryArt,
+        appliedAt: '2026-12-23T09:00:00.000Z',
+        target: 'both',
+        framing: 'matte',
+        source: 'manual',
+      },
+    ]),
+  });
+
+  const engine = createRotationEngine({
+    catalog: createFakeCatalog({
+      highlights: [highlights[0]],
+      fetchArtworks: async () => [queueArt],
+      lookupArtworks: [exploreArt],
+    }),
+    kv,
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 23, 10, 0, 0),
+  });
+
+  // Before bootstrap, Today's Masterpiece (initial highlight) and catalog lookups resolve immediately,
+  // while persisted Favorites/History wait for hydration.
+  assert.equal(engine.findArtworkById(highlights[0].id)?.id, highlights[0].id);
+  assert.equal(engine.findArtworkById(exploreArt.id)?.title, 'Browsed Explore Painting');
+  assert.equal(engine.findArtworkById(persistedFavorite.id), undefined);
+  assert.equal(engine.findArtworkById(''), undefined);
+
+  await engine.bootstrap();
+
+  assert.equal(engine.findArtworkById(persistedFavorite.id)?.title, 'Persisted Favorite Canvas');
+  assert.equal(engine.findArtworkById(persistedHistoryArt.id)?.title, 'Persisted History Masterwork');
+  assert.equal(engine.findArtworkById(queueArt.id)?.title, 'Queued Museum Painting');
+  assert.equal(engine.findArtworkById(exploreArt.id)?.title, 'Browsed Explore Painting');
+  assert.equal(engine.findArtworkById('unknown-artwork-id'), undefined);
+});

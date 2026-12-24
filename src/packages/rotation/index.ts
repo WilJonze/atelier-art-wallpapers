@@ -1,4 +1,4 @@
-import { fetchArtworks, getCuratedHighlights } from '../catalog';
+import { fetchArtworks, getArtworkById, getCuratedHighlights } from '../catalog';
 import {
   applyArtworkWallpaper,
   getRotationStatus,
@@ -22,6 +22,7 @@ export function createAppRotationEngine(): RotationEngine {
     catalog: {
       fetchArtworks,
       getCuratedHighlights,
+      getArtworkById,
     },
     kv: asyncStorageAdapter,
     wallpaper: {
