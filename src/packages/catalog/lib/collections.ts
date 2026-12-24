@@ -1,4 +1,4 @@
-import { CollectionDefinition, CollectionId } from './types';
+import { CollectionDefinition, CuratedCollectionId } from './types';
 
 export const COLLECTIONS: CollectionDefinition[] = [
   {
@@ -66,6 +66,6 @@ export const COLLECTIONS: CollectionDefinition[] = [
   },
 ];
 
-export function findCollectionById(id: CollectionId): CollectionDefinition {
+export function findCollectionById(id: CuratedCollectionId): CollectionDefinition {
   return COLLECTIONS.find((c) => c.id === id) ?? COLLECTIONS[0];
 }

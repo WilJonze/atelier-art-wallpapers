@@ -10,6 +10,7 @@ export {
   type AppliedWallpaperRecord,
   type DailyScheduleConfig,
   type FramingMode,
+  type RotationCollectionId,
   type ScheduleStatus,
   type WallpaperTarget,
 } from './lib/types';

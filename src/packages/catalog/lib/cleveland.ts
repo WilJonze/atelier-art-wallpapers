@@ -1,4 +1,5 @@
-import { Artwork, FetchLike } from './types';
+import { throwIfAborted } from './abort';
+import { ArchiveSearchResult, Artwork, FetchLike } from './types';
 
 const CLEVELAND_BASE = 'https://openaccess-api.clevelandart.org/api/artworks/';
 
@@ -29,6 +30,9 @@ interface ClevelandArtworkRaw {
 
 interface ClevelandResponse {
   data?: ClevelandArtworkRaw[];
+  info?: {
+    total?: number;
+  };
 }
 
 function normalizeClevelandArtwork(item: ClevelandArtworkRaw): Artwork | null {
@@ -72,7 +76,9 @@ export async function searchClevelandArchive(
   query: string,
   fetchFn: FetchLike,
   options: { limit?: number; page?: number; signal?: AbortSignal } = {}
-): Promise<Artwork[]> {
+): Promise<ArchiveSearchResult> {
+  throwIfAborted(options.signal);
+
   const limit = options.limit ?? 14;
   const page = options.page ?? 1;
   const skip = (page - 1) * limit;
@@ -89,13 +95,25 @@ export async function searchClevelandArchive(
     headers: { Accept: 'application/json' },
     signal: options.signal,
   });
+  throwIfAborted(options.signal);
 
   if (!response.ok) {
     throw new Error(`Cleveland API error ${response.status}`);
   }
 
   const json = (await response.json()) as ClevelandResponse;
-  return (json.data ?? [])
+  throwIfAborted(options.signal);
+
+  const rawRecords = json.data ?? [];
+  const artworks = rawRecords
     .map(normalizeClevelandArtwork)
     .filter((art): art is Artwork => art !== null);
+
+  const total = json.info?.total;
+  const hasMore =
+    typeof total === 'number' && Number.isFinite(total)
+      ? rawRecords.length > 0 && skip + rawRecords.length < total
+      : rawRecords.length >= limit;
+
+  return { artworks, hasMore };
 }

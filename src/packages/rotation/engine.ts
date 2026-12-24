@@ -1,4 +1,4 @@
-import type { Artwork, CollectionId, FetchArtworksParams } from '../catalog';
+import type { Artwork, CuratedCollectionId, FetchArtworksParams } from '../catalog';
 import type {
   ApplyArtworkParams,
   RunDailyRotationResult,
@@ -15,6 +15,7 @@ import {
   type AppliedWallpaperRecord,
   type DailyScheduleConfig,
   type FramingMode,
+  type RotationCollectionId,
   type ScheduleStatus,
   type WallpaperTarget,
 } from './lib/types';
@@ -88,7 +89,7 @@ function createSerialQueue() {
   };
 }
 
-function resolveCatalogCollection(collection: CollectionId): Exclude<CollectionId, 'favorites'> {
+function resolveCatalogCollection(collection: RotationCollectionId): CuratedCollectionId {
   return collection === 'favorites' ? 'masterpieces' : collection;
 }
 
@@ -110,7 +111,7 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
   let favoritesEditGeneration = 0;
   let historyEditGeneration = 0;
   let poolIndex = 0;
-  let poolCollection: Exclude<CollectionId, 'favorites'> = 'masterpieces';
+  let poolCollection: CuratedCollectionId = 'masterpieces';
 
   let snapshot: RotationSnapshot = {
     ready: false,
