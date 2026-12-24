@@ -24,5 +24,6 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 ## Expo & Native Android
 
 - Verify Expo SDK APIs against installed package types or `npx @expo/agent-cli docs:search` instead of assuming older SDK APIs.
+- Project explicit wire payloads at native bridge seams rather than forwarding wider domain objects.
 - Keep `modules/expo-art-wallpaper` gracefully optional on Web and Expo Go (`requireOptionalNativeModule`); Preview Mode must never throw when the native module is absent.
 - Never hardcode or commit secrets, tokens, or unverified third-party image URLs.

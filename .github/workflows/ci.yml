@@ -26,3 +26,6 @@ jobs:
 
       - name: Verify web bundle export
         run: npx expo export --platform web --output-dir .ci-web-dist
+
+      - name: Verify android bundle export
+        run: npx expo export --platform android --output-dir .ci-android-dist

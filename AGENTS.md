@@ -29,12 +29,12 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library, run `npx @expo/agent-cli status` to learn whether the app is compatible with Expo Go or needs a development build.
 - Install packages with `npx @expo/agent-cli install <package>`, never with npm, yarn, pnpm, or bun add. It resolves SDK-compatible versions.
-- Before you declare a task done, run `npx @expo/agent-cli typecheck` and `npx @expo/agent-cli lint`.
+- Before you declare a task done, run `npm run check` (`typecheck`, `lint:boundaries`, `lint:deprecated`, and `test`).
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies.
 
 ## Architecture
 
-Packages are deep modules: see [src/packages/README.md](./src/packages/README.md) before adding or importing one. Run `npm run check` (`typecheck`, `lint:boundaries`, and `test`) before finishing a change.
+Packages are deep modules: see [src/packages/README.md](./src/packages/README.md) before adding or importing one.
 
 ## Agent skills
 
@@ -42,7 +42,7 @@ Skills from `mattpocock/skills` are installed project-locally in `.agents/skills
 
 ### Issue tracker
 
-Issues live in GitHub Issues via the `gh` CLI (once a GitHub remote is wired up). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
