@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -43,11 +43,24 @@ export function ScheduleScreen() {
     runDailyRotationNow,
   } = useAtelier();
 
-  const [testBanner, setTestBanner] = useState<string | null>(null);
+  const [testBanner, setTestBanner] = useState<{
+    message: string;
+    tone: 'success' | 'error';
+  } | null>(null);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!schedule.enabled) return;
+    setNow(new Date());
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [schedule.enabled]);
 
   const nextRunDate = useMemo(
-    () => computeNextRunDate(schedule.hour, schedule.minute),
-    [schedule.hour, schedule.minute]
+    () => computeNextRunDate(schedule.hour, schedule.minute, now),
+    [schedule.hour, schedule.minute, now]
   );
 
   const adjustTimeByMinutes = (deltaMinutes: number) => {
@@ -58,8 +71,19 @@ export function ScheduleScreen() {
   };
 
   const handleRunNow = async () => {
-    const feedback = await runDailyRotationNow();
-    setTestBanner(`${feedback.title}: ${feedback.message}`);
+    try {
+      const feedback = await runDailyRotationNow();
+      setTestBanner({
+        message: `${feedback.title}: ${feedback.message}`,
+        tone: 'success',
+      });
+    } catch (error) {
+      setTestBanner({
+        message:
+          error instanceof Error ? error.message : 'Unable to run Daily Rotation right now.',
+        tone: 'error',
+      });
+    }
   };
 
   const collectionChoices: Array<{ id: RotationCollectionId; label: string }> = [
@@ -108,13 +132,18 @@ export function ScheduleScreen() {
         <Text style={styles.statusBody}>
           {nativeSupported
             ? schedule.enabled
-              ? `Next automatic update scheduled for ${formatTime12Hour(schedule.hour, schedule.minute)} (${formatCountdown(nextRunDate)}). Works even when Atelier is closed.`
+              ? `Next automatic update scheduled for ${formatTime12Hour(schedule.hour, schedule.minute)} (${formatCountdown(nextRunDate, now)}). Works even when Atelier is closed.`
               : 'Automatic daily wallpaper rotation is currently paused.'
             : 'All settings and queues are saved locally. Build and install the Android APK (Expo prebuild / EAS build) to activate Android WallpaperManager & daily WorkManager automation.'}
         </Text>
         {scheduleStatus.lastArtworkTitle && (
           <Text style={styles.statusMeta}>
             Last auto-applied: {scheduleStatus.lastArtworkTitle}
+          </Text>
+        )}
+        {scheduleStatus.lastError && (
+          <Text style={styles.statusError}>
+            Last background error: {scheduleStatus.lastError}
           </Text>
         )}
       </View>
@@ -154,7 +183,7 @@ export function ScheduleScreen() {
               {formatTime12Hour(schedule.hour, schedule.minute)}
             </Text>
             {schedule.enabled && (
-              <Text style={styles.timeSub}>Next {formatCountdown(nextRunDate)}</Text>
+              <Text style={styles.timeSub}>Next {formatCountdown(nextRunDate, now)}</Text>
             )}
           </View>
 
@@ -324,9 +353,18 @@ export function ScheduleScreen() {
 
       {/* Immediate Test Button */}
       {testBanner && (
-        <View style={styles.testBanner}>
-          <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-          <Text style={styles.testBannerText}>{testBanner}</Text>
+        <View
+          style={[
+            styles.testBanner,
+            testBanner.tone === 'error' && styles.testBannerError,
+          ]}
+        >
+          <Ionicons
+            name={testBanner.tone === 'error' ? 'alert-circle' : 'checkmark-circle'}
+            size={18}
+            color={testBanner.tone === 'error' ? colors.danger : colors.success}
+          />
+          <Text style={styles.testBannerText}>{testBanner.message}</Text>
         </View>
       )}
 
@@ -360,6 +398,9 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: spacing.lg,
     gap: 14,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   header: {
     gap: 4,
@@ -408,6 +449,12 @@ const styles = StyleSheet.create({
   statusMeta: {
     color: colors.accent,
     fontSize: 12,
+    fontWeight: '600',
+  },
+  statusError: {
+    color: colors.danger,
+    fontSize: 12,
+    lineHeight: 17,
     fontWeight: '600',
   },
   card: {
@@ -570,6 +617,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radii.md,
     padding: 12,
+  },
+  testBannerError: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: 'rgba(224, 117, 117, 0.4)',
   },
   testBannerText: {
     flex: 1,

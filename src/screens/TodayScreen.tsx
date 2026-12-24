@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -39,14 +38,33 @@ export function TodayScreen({ onOpenStudio, onOpenScheduleTab }: TodayScreenProp
   } = useAtelier();
 
   const [showLockClock, setShowLockClock] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
   const fav = isFavorite(todayArtwork.id);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (message: string, tone: 'info' | 'error' = 'info') => {
+    if (!isMountedRef.current) return;
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, tone });
+    toastTimerRef.current = setTimeout(() => {
+      if (isMountedRef.current) {
+        setToast(null);
+      }
+      toastTimerRef.current = null;
     }, 4200);
   };
 
@@ -56,20 +74,27 @@ export function TodayScreen({ onOpenStudio, onOpenScheduleTab }: TodayScreenProp
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       }
       const feedback = await applyWallpaper(todayArtwork);
-      showToast(`${feedback.title} — ${feedback.message}`);
+      showToast(`${feedback.title} — ${feedback.message}`, 'info');
     } catch (error) {
-      Alert.alert(
-        'Wallpaper Error',
-        error instanceof Error ? error.message : 'Unable to apply wallpaper.'
+      showToast(
+        error instanceof Error ? error.message : 'Unable to apply wallpaper.',
+        'error'
       );
     }
   };
 
   const handleShuffle = async () => {
-    if (Platform.OS !== 'web') {
-      Haptics.selectionAsync().catch(() => {});
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.selectionAsync().catch(() => {});
+      }
+      await shuffleTodayArtwork();
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Unable to load next masterpiece.',
+        'error'
+      );
     }
-    await shuffleTodayArtwork();
   };
 
   return (
@@ -84,44 +109,53 @@ export function TodayScreen({ onOpenStudio, onOpenScheduleTab }: TodayScreenProp
           framing={schedule.framing}
           showCaption={false}
           showLockClock={showLockClock}
+          clockTopOffset={insets.top + 54}
+          reservedTop={showLockClock ? insets.top + 168 : insets.top + 64}
+          reservedBottom={236}
           style={StyleSheet.absoluteFill}
         />
       </Pressable>
 
       {/* Top Bar: Schedule Pill & Preview Clock Toggle */}
       <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
-        <Pressable onPress={onOpenScheduleTab} style={styles.schedulePill}>
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: schedule.enabled ? colors.success : colors.textMuted },
-            ]}
-          />
-          <Text style={styles.schedulePillText} numberOfLines={1}>
-            {describeSchedule(schedule)}
-          </Text>
-          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
-        </Pressable>
+        <View style={styles.topBarInner}>
+          <Pressable onPress={onOpenScheduleTab} style={styles.schedulePill}>
+            <View
+              style={[
+                styles.statusDot,
+                { backgroundColor: schedule.enabled ? colors.success : colors.textMuted },
+              ]}
+            />
+            <Text style={styles.schedulePillText} numberOfLines={1}>
+              {describeSchedule(schedule)}
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
+          </Pressable>
 
-        <Pressable
-          onPress={() => setShowLockClock((prev) => !prev)}
-          style={styles.roundGlassBtn}
-          accessibilityLabel="Toggle lock screen clock preview"
-        >
-          <Ionicons
-            name={showLockClock ? 'time-outline' : 'image-outline'}
-            size={18}
-            color={colors.textPrimary}
-          />
-        </Pressable>
+          <Pressable
+            onPress={() => setShowLockClock((prev) => !prev)}
+            style={styles.roundGlassBtn}
+            accessibilityLabel="Toggle lock screen clock preview"
+          >
+            <Ionicons
+              name={showLockClock ? 'time-outline' : 'image-outline'}
+              size={18}
+              color={colors.textPrimary}
+            />
+          </Pressable>
+        </View>
       </View>
 
       {/* Toast Notification */}
       {toast && (
         <View style={[styles.toastWrap, { top: insets.top + 62 }]}>
-          <View style={styles.toast}>
-            <Ionicons name="sparkles" size={15} color={colors.accent} />
-            <Text style={styles.toastText}>{toast}</Text>
+          <View style={[styles.toast, toast.tone === 'error' && styles.toastError]}>
+            <Ionicons
+              name={toast.tone === 'error' ? 'alert-circle' : 'sparkles'}
+              size={15}
+              color={toast.tone === 'error' ? colors.danger : colors.accent}
+            />
+            <Text style={styles.toastText}>{toast.message}</Text>
           </View>
         </View>
       )}
@@ -244,11 +278,16 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingHorizontal: spacing.lg,
+    zIndex: 10,
+  },
+  topBarInner: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    zIndex: 10,
   },
   schedulePill: {
     flexDirection: 'row',
@@ -290,6 +329,9 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   toast: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
@@ -298,6 +340,10 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     borderRadius: radii.md,
     padding: 12,
+  },
+  toastError: {
+    borderColor: 'rgba(224, 117, 117, 0.5)',
+    backgroundColor: 'rgba(34, 18, 20, 0.96)',
   },
   toastText: {
     flex: 1,
@@ -315,6 +361,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   placardWrap: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     gap: 10,
   },
   labelRow: {

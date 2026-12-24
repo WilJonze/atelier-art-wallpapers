@@ -1,9 +1,19 @@
-import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
+import { Image, type ImageLoadEventData } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useMemo } from 'react';
-import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  Platform,
+  StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from 'react-native';
 import type { Artwork } from '../packages/catalog';
 import {
+  computeFramedArtSize,
   darkenMatteHex,
   MATTE_COMPOSITION_SPEC,
   type FramingMode,
@@ -17,7 +27,13 @@ interface WallpaperPreviewProps {
   showLockClock?: boolean;
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
+  reservedTop?: number;
+  reservedBottom?: number;
+  clockTopOffset?: number;
 }
+
+type ImageStage = 'high' | 'thumb' | 'failed';
+type BackdropStage = 'thumb' | 'high' | 'failed';
 
 export function WallpaperPreview({
   artwork,
@@ -26,13 +42,50 @@ export function WallpaperPreview({
   showLockClock = false,
   style,
   compact = false,
+  reservedTop,
+  reservedBottom,
+  clockTopOffset,
 }: WallpaperPreviewProps) {
   const matteBg = useMemo(
     () => darkenMatteHex(artwork.dominantColor),
     [artwork.dominantColor]
   );
 
-  const now = useMemo(() => new Date(), []);
+  const artworkKey = `${artwork.id}|${artwork.imageUrl}|${artwork.thumbnailUrl}`;
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  const [mediaState, setMediaState] = useState<{
+    key: string;
+    imageStage: ImageStage;
+    backdropStage: BackdropStage;
+    naturalAspectRatio: number | null;
+  }>({
+    key: artworkKey,
+    imageStage: 'high',
+    backdropStage: 'thumb',
+    naturalAspectRatio: null,
+  });
+  const [now, setNow] = useState(() => new Date());
+
+  const activeMedia =
+    mediaState.key === artworkKey
+      ? mediaState
+      : {
+          key: artworkKey,
+          imageStage: 'high' as ImageStage,
+          backdropStage: 'thumb' as BackdropStage,
+          naturalAspectRatio: null,
+        };
+  const { imageStage, backdropStage, naturalAspectRatio } = activeMedia;
+
+  useEffect(() => {
+    if (!showLockClock) return;
+    setNow(new Date());
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [showLockClock]);
+
   const clockLabel = useMemo(() => {
     const h = now.getHours();
     const m = String(now.getMinutes()).padStart(2, '0');
@@ -48,63 +101,247 @@ export function WallpaperPreview({
     });
   }, [now]);
 
-  return (
-    <View style={[styles.container, style, framing === 'matte' && { backgroundColor: matteBg }]}>
-      {framing === 'cover' && (
-        <Image
-          source={{ uri: artwork.imageUrl }}
-          placeholder={{ uri: artwork.thumbnailUrl }}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          transition={320}
-        />
-      )}
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setContainerSize((prev) =>
+      Math.abs(prev.width - width) < 1 && Math.abs(prev.height - height) < 1
+        ? prev
+        : { width, height }
+    );
+  };
 
+  const handlePrimaryLoad = (event: ImageLoadEventData) => {
+    const width = event?.source?.width;
+    const height = event?.source?.height;
+    if (
+      typeof width === 'number' &&
+      typeof height === 'number' &&
+      Number.isFinite(width) &&
+      Number.isFinite(height) &&
+      width > 0 &&
+      height > 0
+    ) {
+      const ratio = width / height;
+      setMediaState((prev) => {
+        const base =
+          prev.key === artworkKey
+            ? prev
+            : {
+                key: artworkKey,
+                imageStage: 'high' as ImageStage,
+                backdropStage: 'thumb' as BackdropStage,
+                naturalAspectRatio: null,
+              };
+        if (base.naturalAspectRatio === ratio) return base;
+        return { ...base, naturalAspectRatio: ratio };
+      });
+    }
+  };
+
+  const handlePrimaryError = () => {
+    setMediaState((prev) => {
+      const base =
+        prev.key === artworkKey
+          ? prev
+          : {
+              key: artworkKey,
+              imageStage: 'high' as ImageStage,
+              backdropStage: 'thumb' as BackdropStage,
+              naturalAspectRatio: null,
+            };
+      const nextStage: ImageStage =
+        base.imageStage === 'high' &&
+        Boolean(artwork.thumbnailUrl) &&
+        artwork.thumbnailUrl !== artwork.imageUrl
+          ? 'thumb'
+          : 'failed';
+      return { ...base, imageStage: nextStage };
+    });
+  };
+
+  const handleBackdropError = () => {
+    setMediaState((prev) => {
+      const base =
+        prev.key === artworkKey
+          ? prev
+          : {
+              key: artworkKey,
+              imageStage: 'high' as ImageStage,
+              backdropStage: 'thumb' as BackdropStage,
+              naturalAspectRatio: null,
+            };
+      const nextStage: BackdropStage =
+        base.backdropStage === 'thumb' &&
+        Boolean(artwork.imageUrl) &&
+        artwork.imageUrl !== artwork.thumbnailUrl
+          ? 'high'
+          : 'failed';
+      return { ...base, backdropStage: nextStage };
+    });
+  };
+
+  const primaryUri = imageStage === 'thumb' ? artwork.thumbnailUrl : artwork.imageUrl;
+  const backdropUri = backdropStage === 'high' ? artwork.imageUrl : artwork.thumbnailUrl;
+  const effectiveAspectRatio = naturalAspectRatio ?? artwork.aspectRatio ?? 1;
+
+  const padX = compact ? 14 : 24;
+  const rawPadTop =
+    reservedTop ?? (compact ? (showLockClock ? 88 : 28) : showLockClock ? 112 : 48);
+  const rawPadBottom =
+    reservedBottom ?? (compact ? (showCaption ? 74 : 44) : showCaption ? 88 : 56);
+  const maxVerticalPad = containerSize.height > 0 ? containerSize.height * 0.72 : rawPadTop + rawPadBottom;
+  const verticalPadSum = rawPadTop + rawPadBottom;
+  const verticalScale =
+    verticalPadSum > 0 && verticalPadSum > maxVerticalPad
+      ? maxVerticalPad / verticalPadSum
+      : 1;
+  const padTop = Math.round(rawPadTop * verticalScale);
+  const padBottom = Math.round(rawPadBottom * verticalScale);
+  const mattePad = compact ? 6 : 10;
+
+  const stageWidth = Math.max(0, containerSize.width - padX * 2);
+  const stageHeight = Math.max(0, containerSize.height - padTop - padBottom);
+
+  const matteArtSize = useMemo(
+    () =>
+      computeFramedArtSize(
+        Math.max(0, stageWidth * 0.94 - mattePad * 2),
+        Math.max(0, stageHeight * 0.92 - mattePad * 2),
+        effectiveAspectRatio
+      ),
+    [stageWidth, stageHeight, mattePad, effectiveAspectRatio]
+  );
+
+  const blurArtSize = useMemo(
+    () => computeFramedArtSize(stageWidth, stageHeight, effectiveAspectRatio),
+    [stageWidth, stageHeight, effectiveAspectRatio]
+  );
+
+  const isFramedMode = framing === 'matte' || framing === 'blur';
+  const activeFramedSize = framing === 'matte' ? matteArtSize : blurArtSize;
+  const hasContainerLayout = containerSize.width > 0 && containerSize.height > 0;
+  const hasMeasuredFramedSize =
+    hasContainerLayout && activeFramedSize.width > 0 && activeFramedSize.height > 0;
+
+  const primaryImageNode =
+    imageStage === 'failed' ? (
+      <View
+        style={[
+          styles.fallbackArt,
+          isFramedMode && hasMeasuredFramedSize
+            ? { width: activeFramedSize.width, height: activeFramedSize.height }
+            : StyleSheet.absoluteFill,
+        ]}
+      >
+        <Ionicons name="image-outline" size={compact ? 24 : 34} color={colors.textMuted} />
+        <Text style={styles.fallbackTitle} numberOfLines={2}>
+          {artwork.title}
+        </Text>
+        <Text style={styles.fallbackSubtitle} numberOfLines={1}>
+          {artwork.artist}
+        </Text>
+      </View>
+    ) : (
+      <Image
+        key={`${artwork.id}:${imageStage}`}
+        source={{ uri: primaryUri }}
+        placeholder={
+          imageStage === 'high' &&
+          Boolean(artwork.thumbnailUrl) &&
+          artwork.thumbnailUrl !== artwork.imageUrl
+            ? { uri: artwork.thumbnailUrl }
+            : undefined
+        }
+        placeholderContentFit={framing === 'cover' ? 'cover' : 'contain'}
+        recyclingKey={artwork.id}
+        style={
+          framing === 'cover'
+            ? StyleSheet.absoluteFill
+            : hasMeasuredFramedSize
+              ? {
+                  width: activeFramedSize.width,
+                  height: activeFramedSize.height,
+                  backgroundColor: '#1B1B22',
+                }
+              : styles.unmeasuredArt
+        }
+        contentFit={framing === 'cover' ? 'cover' : 'contain'}
+        transition={180}
+        onLoad={handlePrimaryLoad}
+        onError={handlePrimaryError}
+      />
+    );
+
+  return (
+    <View
+      onLayout={handleLayout}
+      style={[
+        styles.container,
+        style,
+        { backgroundColor: framing === 'matte' ? matteBg : '#121216' },
+      ]}
+    >
       {framing === 'blur' && (
         <>
-          <Image
-            source={{ uri: artwork.thumbnailUrl }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            blurRadius={Platform.OS === 'android' ? 18 : 26}
-            transition={250}
-          />
+          {backdropStage !== 'failed' ? (
+            <Image
+              key={`blur-bg:${artwork.id}:${backdropStage}`}
+              source={{ uri: backdropUri }}
+              recyclingKey={`blur-bg:${artwork.id}`}
+              style={styles.blurBackdrop}
+              contentFit="cover"
+              blurRadius={Platform.OS === 'android' ? 18 : 26}
+              transition={200}
+              onError={handleBackdropError}
+            />
+          ) : (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: matteBg }]} />
+          )}
           <View style={styles.blurScrim} />
-          <View style={[styles.framedStage, compact && styles.framedStageCompact]}>
-            <View style={styles.blurArtWrap}>
-              <Image
-                source={{ uri: artwork.imageUrl }}
-                placeholder={{ uri: artwork.thumbnailUrl }}
-                style={styles.containedArt}
-                contentFit="contain"
-                transition={320}
-              />
-            </View>
-          </View>
         </>
       )}
 
-      {framing === 'matte' && (
-        <View style={[styles.framedStage, compact && styles.framedStageCompact]}>
-          <View style={[styles.matteFrame, compact && styles.matteFrameCompact]}>
-            <Image
-              source={{ uri: artwork.imageUrl }}
-              placeholder={{ uri: artwork.thumbnailUrl }}
-              style={[
-                styles.matteArt,
-                artwork.aspectRatio ? { aspectRatio: artwork.aspectRatio } : { aspectRatio: 1 },
-              ]}
-              contentFit="contain"
-              transition={320}
-            />
-          </View>
+      <View
+        style={
+          framing === 'cover'
+            ? StyleSheet.absoluteFill
+            : [
+                styles.framedStage,
+                {
+                  paddingHorizontal: padX,
+                  paddingTop: padTop,
+                  paddingBottom: padBottom,
+                },
+              ]
+        }
+      >
+        <View
+          style={
+            framing === 'cover'
+              ? StyleSheet.absoluteFill
+              : framing === 'matte'
+                ? [
+                    styles.matteFrame,
+                    { padding: mattePad },
+                    !hasContainerLayout && styles.hiddenBeforeMeasure,
+                  ]
+                : [
+                    styles.blurArtWrap,
+                    !hasContainerLayout && styles.hiddenBeforeMeasure,
+                  ]
+          }
+        >
+          {primaryImageNode}
         </View>
-      )}
+      </View>
 
       {showLockClock && (
         <LinearGradient
           colors={['rgba(8,8,12,0.58)', 'rgba(8,8,12,0.18)', 'transparent']}
-          style={styles.clockOverlay}
+          style={[
+            styles.clockOverlay,
+            clockTopOffset !== undefined && { paddingTop: clockTopOffset },
+          ]}
           pointerEvents="none"
         >
           <Text style={[styles.lockDate, compact && styles.lockDateCompact]}>
@@ -141,6 +378,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#121216',
     position: 'relative',
   },
+  blurBackdrop: {
+    position: 'absolute',
+    top: -32,
+    right: -32,
+    bottom: -32,
+    left: -32,
+  },
   blurScrim: {
     position: 'absolute',
     top: 0,
@@ -153,18 +397,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingTop: 68,
-    paddingBottom: 56,
-  },
-  framedStageCompact: {
-    paddingHorizontal: 14,
-    paddingTop: 42,
-    paddingBottom: 30,
   },
   blurArtWrap: {
-    width: '100%',
-    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -173,14 +407,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
-  containedArt: {
-    width: '100%',
-    height: '100%',
-  },
   matteFrame: {
-    maxWidth: '94%',
-    maxHeight: '86%',
-    padding: 10,
     backgroundColor: MATTE_COMPOSITION_SPEC.borderColor,
     borderRadius: 4,
     shadowColor: '#000',
@@ -191,13 +418,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  matteFrameCompact: {
-    padding: 6,
+  unmeasuredArt: {
+    width: 1,
+    height: 1,
   },
-  matteArt: {
-    width: '100%',
-    maxHeight: '100%',
-    backgroundColor: '#222',
+  hiddenBeforeMeasure: {
+    opacity: 0,
+  },
+  fallbackArt: {
+    backgroundColor: '#181820',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    gap: 6,
+  },
+  fallbackTitle: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  fallbackSubtitle: {
+    color: colors.textSecondary,
+    fontSize: 11.5,
+    textAlign: 'center',
   },
   clockOverlay: {
     position: 'absolute',

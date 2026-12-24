@@ -3,7 +3,6 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Platform,
   Pressable,
@@ -66,12 +65,16 @@ export function WallpaperStudioScreen({
   );
 
   useEffect(() => {
-    if (liveArtwork) {
-      setRetainedEntry({ id: normalizedArtworkId, artwork: liveArtwork });
-    } else if (retainedEntry && retainedEntry.id !== normalizedArtworkId) {
-      setRetainedEntry(null);
-    }
-  }, [liveArtwork, normalizedArtworkId, retainedEntry]);
+    setRetainedEntry((prev) => {
+      if (liveArtwork) {
+        if (prev && prev.id === normalizedArtworkId && prev.artwork === liveArtwork) {
+          return prev;
+        }
+        return { id: normalizedArtworkId, artwork: liveArtwork };
+      }
+      return prev && prev.id !== normalizedArtworkId ? null : prev;
+    });
+  }, [liveArtwork, normalizedArtworkId]);
 
   const artwork =
     liveArtwork ??
@@ -82,7 +85,10 @@ export function WallpaperStudioScreen({
   const [showCaption, setShowCaption] = useState<boolean>(schedule.showCaption);
   const [showLockClock, setShowLockClock] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{
+    message: string;
+    tone: 'success' | 'error';
+  } | null>(null);
   const hasCustomizedRef = useRef(false);
   const activeArtworkIdRef = useRef(normalizedArtworkId);
   activeArtworkIdRef.current = normalizedArtworkId;
@@ -90,6 +96,7 @@ export function WallpaperStudioScreen({
   useEffect(() => {
     hasCustomizedRef.current = false;
     setStatusBanner(null);
+    setSaving(false);
   }, [normalizedArtworkId]);
 
   useEffect(() => {
@@ -167,11 +174,16 @@ export function WallpaperStudioScreen({
         showCaption,
       });
       if (activeArtworkIdRef.current === requestId) {
-        setStatusBanner(`${feedback.title}: ${feedback.message}`);
+        setStatusBanner({
+          message: `${feedback.title}: ${feedback.message}`,
+          tone: 'success',
+        });
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unable to apply wallpaper.';
-      Alert.alert('Wallpaper Error', msg);
+      if (activeArtworkIdRef.current === requestId) {
+        setStatusBanner({ message: msg, tone: 'error' });
+      }
     }
   };
 
@@ -181,11 +193,16 @@ export function WallpaperStudioScreen({
     try {
       const res = await saveArtworkToDevice(artwork);
       if (activeArtworkIdRef.current === requestId) {
-        setStatusBanner(res.message);
+        setStatusBanner({
+          message: res.message,
+          tone: res.ok ? 'success' : 'error',
+        });
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not save artwork.';
-      Alert.alert('Save Error', msg);
+      if (activeArtworkIdRef.current === requestId) {
+        setStatusBanner({ message: msg, tone: 'error' });
+      }
     } finally {
       if (activeArtworkIdRef.current === requestId) {
         setSaving(false);
@@ -195,9 +212,20 @@ export function WallpaperStudioScreen({
 
   const handlePinToday = async () => {
     const requestId = normalizedArtworkId;
-    await setTodayArtworkDirectly(artwork);
-    if (activeArtworkIdRef.current === requestId) {
-      setStatusBanner(`Pinned "${artwork.title}" as Today's Masterpiece.`);
+    try {
+      await setTodayArtworkDirectly(artwork);
+      if (activeArtworkIdRef.current === requestId) {
+        setStatusBanner({
+          message: `Pinned "${artwork.title}" as Today's Masterpiece.`,
+          tone: 'success',
+        });
+      }
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Unable to pin artwork as Today.';
+      if (activeArtworkIdRef.current === requestId) {
+        setStatusBanner({ message: msg, tone: 'error' });
+      }
     }
   };
 
@@ -256,9 +284,18 @@ export function WallpaperStudioScreen({
         </Pressable>
 
         {statusBanner && (
-          <View style={styles.banner}>
-            <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-            <Text style={styles.bannerText}>{statusBanner}</Text>
+          <View
+            style={[
+              styles.banner,
+              statusBanner.tone === 'error' && styles.bannerError,
+            ]}
+          >
+            <Ionicons
+              name={statusBanner.tone === 'error' ? 'alert-circle' : 'checkmark-circle'}
+              size={18}
+              color={statusBanner.tone === 'error' ? colors.danger : colors.success}
+            />
+            <Text style={styles.bannerText}>{statusBanner.message}</Text>
           </View>
         )}
 
@@ -474,6 +511,9 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: 42,
     gap: spacing.lg,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   phoneFrameOuter: {
     alignSelf: 'center',
@@ -520,6 +560,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radii.md,
     padding: spacing.md,
+  },
+  bannerError: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: 'rgba(224, 117, 117, 0.4)',
   },
   bannerText: {
     flex: 1,

@@ -118,3 +118,42 @@ export function darkenMatteHex(
 
   return `#${mix(r, darkBlendTarget.r)}${mix(g, darkBlendTarget.g)}${mix(b, darkBlendTarget.b)}`;
 }
+
+export interface FramedArtSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export function computeFramedArtSize(
+  stageWidth: number,
+  stageHeight: number,
+  aspectRatio?: number
+): FramedArtSize {
+  if (
+    !Number.isFinite(stageWidth) ||
+    !Number.isFinite(stageHeight) ||
+    stageWidth < 1 ||
+    stageHeight < 1
+  ) {
+    return { width: 0, height: 0 };
+  }
+
+  const maxW = Math.floor(stageWidth);
+  const maxH = Math.floor(stageHeight);
+  const ratio =
+    typeof aspectRatio === 'number' && Number.isFinite(aspectRatio) && aspectRatio > 0
+      ? aspectRatio
+      : 1;
+
+  if (maxW / maxH > ratio) {
+    return {
+      width: Math.max(1, Math.min(maxW, Math.round(maxH * ratio))),
+      height: maxH,
+    };
+  }
+
+  return {
+    width: maxW,
+    height: Math.max(1, Math.min(maxH, Math.round(maxW / ratio))),
+  };
+}

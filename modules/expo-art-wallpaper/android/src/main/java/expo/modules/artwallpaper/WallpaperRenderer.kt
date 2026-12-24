@@ -91,16 +91,20 @@ internal object WallpaperRenderer {
       val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
         readTimeout = 25_000
-        instanceFollowRedirects = true
+        instanceFollowRedirects = false
         setRequestProperty("User-Agent", "AtelierArtWallpapers/1.0 (Android)")
         setRequestProperty("Accept", "image/*,*/*;q=0.8")
       }
       try {
         val code = conn.responseCode
         if (code in 300..399) {
-          val nextLocation = conn.getHeaderField("Location")
+          val nextLocation = conn.getHeaderField("Location")?.trim()?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Redirect missing Location header")
-          currentUrl = nextLocation
+          val resolved = URL(conn.url, nextLocation)
+          if (resolved.protocol != "http" && resolved.protocol != "https") {
+            throw IllegalStateException("Unsupported redirect protocol: ${resolved.protocol}")
+          }
+          currentUrl = resolved.toString()
           redirects++
           continue
         }

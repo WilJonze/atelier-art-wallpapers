@@ -222,4 +222,36 @@ test('Android Kotlin worker, prefs, applier, and renderer use centralized Wallpa
   assert.ok(rendererKt.includes('WallpaperContract.MATTE_DARK_BLEND_GREEN'));
   assert.ok(rendererKt.includes('WallpaperContract.MATTE_DARK_BLEND_BLUE'));
   assert.equal(rendererKt.includes('#F1ECE2'), false);
+
+  // Native AIC worker requests thumbnail dimensions and chooses 843px for scans < 1686px
+  assert.match(
+    workerKt,
+    /&fields=[^"]*thumbnail/,
+    'DailyWallpaperWorker.kt must request thumbnail dimensions in AIC search fields'
+  );
+  assert.match(
+    workerKt,
+    /if\s*\(\s*thumbWidth\s+in\s+1\s+until\s+1686\s*\)\s*"843,"\s*else\s*"1686,"/,
+    'DailyWallpaperWorker.kt must mirror TS <1686 -> 843px / >=1686 -> 1686px IIIF width rule'
+  );
+
+  // Native downloader handles redirects manually against conn.url and enforces http/https schemes
+  assert.match(rendererKt, /instanceFollowRedirects\s*=\s*false/);
+  assert.match(
+    rendererKt,
+    /val resolved = URL\(conn\.url,\s*nextLocation\)/,
+    'WallpaperRenderer.kt must resolve relative Location redirect headers against conn.url'
+  );
+  assert.match(
+    rendererKt,
+    /resolved\.protocol != "http" && resolved\.protocol != "https"/,
+    'WallpaperRenderer.kt must reject non-HTTP(S) redirect protocols'
+  );
+});
+
+test('Web SPA public/index.html sets no-referrer policy for museum IIIF images', () => {
+  const webHtmlPath = path.join(REPO_ROOT, 'public/index.html');
+  assert.ok(fs.existsSync(webHtmlPath), 'public/index.html must exist for Web SPA referrer policy');
+  const webHtml = fs.readFileSync(webHtmlPath, 'utf8');
+  assert.match(webHtml, /<meta\s+name="referrer"\s+content="no-referrer"\s*\/?>/);
 });
