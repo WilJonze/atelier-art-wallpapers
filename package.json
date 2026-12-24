@@ -30,7 +30,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "lint:boundaries": "depcruise src App.tsx",
+    "lint:boundaries": "depcruise src App.tsx modules",
     "test": "rm -rf .test-dist && tsc -p tsconfig.test.json && node --test '.test-dist/packages/*/tests/*.test.js'",
     "check": "npm run typecheck && npm run lint:boundaries && npm test"
   },

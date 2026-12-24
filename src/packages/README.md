@@ -23,9 +23,10 @@ Checked automatically by `npm run lint:boundaries` (and included in `npm run che
 2. **Entry-point boundary across packages**: A package's internal files import each other freely, but cross into other packages only through their root entry points.
 3. **Tests through entry points**: Files in `src/packages/<name>/tests/` test through public entry points (`../index`, `../controller`, or another package's entry point) and their own `tests/` fixtures — never `../lib/*`.
 4. **No circular dependencies**: Value-level dependency cycles are forbidden.
+5. **No native modules importing packages**: Local native bindings under `modules/` must not import from `src/packages/`.
 
 ## Packages in Atelier
 
 - **`catalog`**: Museum Open Access archives (Art Institute of Chicago, Cleveland Museum of Art, The Met), Curated Collections, and Curated Highlights.
 - **`rotation`**: Deep Daily Rotation & Personal Collection engine (`schedule.ts` for pure schedule math/types, `engine.ts` for the dependency-injected engine, `index.ts` for the AsyncStorage-wired app engine) owning **Today's Masterpiece**, **Rotation Queue**, **Favorites**, **Wallpaper History**, and persistence.
-- **`wallpaper`**: Wallpaper application, HD Photos saving, and native Android Daily Rotation queue/schedule control.
+- **`wallpaper`**: Deep wallpaper & media controller (`controller.ts` for dependency-injected native/Preview Mode handling, 45-work **Rotation Queue** serialization, **Daily Rotation** scheduling, and high-resolution **Artwork** device saving; `index.ts` for the app-wired default controller).
