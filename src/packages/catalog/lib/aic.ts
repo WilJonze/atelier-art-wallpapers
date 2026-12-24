@@ -1,4 +1,5 @@
-import { Artwork, FetchLike } from './types';
+import { throwIfAborted } from './abort';
+import { ArchiveSearchResult, Artwork, FetchLike } from './types';
 
 const AIC_BASE = 'https://api.artic.edu/api/v1/artworks';
 const AIC_IIIF_DEFAULT = 'https://www.artic.edu/iiif/2';
@@ -24,6 +25,10 @@ interface AicArtworkRaw {
 interface AicSearchResponse {
   data?: AicArtworkRaw[];
   config?: { iiif_url?: string };
+  pagination?: {
+    current_page?: number;
+    total_pages?: number;
+  };
 }
 
 function stripHtml(html?: string | null): string | undefined {
@@ -111,7 +116,9 @@ export async function searchAicArchive(
   query: string,
   fetchFn: FetchLike,
   options: { limit?: number; page?: number; signal?: AbortSignal } = {}
-): Promise<Artwork[]> {
+): Promise<ArchiveSearchResult> {
+  throwIfAborted(options.signal);
+
   const limit = options.limit ?? 16;
   const page = options.page ?? 1;
   const fields = [
@@ -147,15 +154,27 @@ export async function searchAicArchive(
     },
     signal: options.signal,
   });
+  throwIfAborted(options.signal);
 
   if (!response.ok) {
     throw new Error(`AIC API error ${response.status}`);
   }
 
   const json = (await response.json()) as AicSearchResponse;
-  const iiifBase = json.config?.iiif_url || AIC_IIIF_DEFAULT;
+  throwIfAborted(options.signal);
 
-  return (json.data ?? [])
+  const iiifBase = json.config?.iiif_url || AIC_IIIF_DEFAULT;
+  const rawItems = json.data ?? [];
+  const artworks = rawItems
     .map((item) => normalizeAicArtwork(item, iiifBase))
     .filter((art): art is Artwork => art !== null);
+
+  const currentPage = json.pagination?.current_page;
+  const totalPages = json.pagination?.total_pages;
+  const hasMore =
+    typeof currentPage === 'number' && typeof totalPages === 'number'
+      ? currentPage < totalPages
+      : rawItems.length >= limit;
+
+  return { artworks, hasMore };
 }

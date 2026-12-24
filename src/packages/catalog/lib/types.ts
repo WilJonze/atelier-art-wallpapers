@@ -38,6 +38,11 @@ export interface CollectionDefinition {
   metQuery: string;
 }
 
+export interface ArchiveSearchResult {
+  artworks: Artwork[];
+  hasMore: boolean;
+}
+
 export type FetchLike = (
   input: string,
   init?: RequestInit
