@@ -14,6 +14,7 @@ import { ArtworkCard } from '../components/ArtworkCard';
 import { useAtelier } from '../context/AtelierContext';
 import type { Artwork } from '../packages/catalog';
 import type { AppliedWallpaperRecord } from '../packages/rotation/schedule';
+import { getFramingStyleSpec } from '../packages/wallpaper/specs';
 import { colors, radii, spacing } from '../theme/tokens';
 
 interface CollectionScreenProps {
@@ -75,7 +76,9 @@ export function CollectionScreen({ onSelectArtwork }: CollectionScreenProps) {
             </Text>
           </View>
           <View style={styles.miniTag}>
-            <Text style={styles.miniTagText}>{item.framing}</Text>
+            <Text style={styles.miniTagText}>
+              {getFramingStyleSpec(item.framing).shortLabel}
+            </Text>
           </View>
           <Text style={styles.historyTime}>{formatAppliedDate(item.appliedAt)}</Text>
         </View>
@@ -326,7 +329,6 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontSize: 10.5,
     fontWeight: '600',
-    textTransform: 'capitalize',
   },
   historyTime: {
     color: colors.textMuted,

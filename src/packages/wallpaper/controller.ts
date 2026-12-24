@@ -2,10 +2,13 @@ import type { Artwork } from '../catalog';
 import {
   computeNextRunDate,
   type DailyScheduleConfig,
-  type FramingMode,
   type ScheduleStatus,
-  type WallpaperTarget,
 } from '../rotation/schedule';
+import {
+  getDisplayTargetSpec,
+  type FramingMode,
+  type WallpaperTarget,
+} from './specs';
 
 const MAX_ROTATION_QUEUE_SIZE = 45;
 
@@ -93,12 +96,6 @@ export interface WallpaperController {
   scheduleDailyRotation(config: DailyScheduleConfig): Promise<ScheduleStatus>;
   getRotationStatus(fallbackConfig?: DailyScheduleConfig): Promise<ScheduleStatus>;
   runDailyRotationNow(): Promise<RunDailyRotationResult | null>;
-}
-
-function formatDisplayTargetLabel(target: WallpaperTarget): string {
-  if (target === 'both') return 'Home & Lock screen';
-  if (target === 'lock') return 'Lock screen';
-  return 'Home screen';
 }
 
 function buildPreviewFeedback(result: ApplyWallpaperResult): WallpaperActionFeedback {
@@ -200,7 +197,7 @@ export function createWallpaperController(
         ok: true,
         simulated: false,
         title: 'Wallpaper Applied',
-        message: `"${artwork.title}" is now set on your ${formatDisplayTargetLabel(target)}.`,
+        message: `"${artwork.title}" is now set on your ${getDisplayTargetSpec(target).confirmationLabel}.`,
         result,
       };
     },

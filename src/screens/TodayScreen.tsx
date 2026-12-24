@@ -15,19 +15,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WallpaperPreview } from '../components/WallpaperPreview';
 import { useAtelier } from '../context/AtelierContext';
 import type { Artwork } from '../packages/catalog';
-import { describeSchedule, type FramingMode } from '../packages/rotation/schedule';
+import { describeSchedule } from '../packages/rotation/schedule';
+import { FRAMING_STYLES } from '../packages/wallpaper/specs';
 import { colors, radii, spacing } from '../theme/tokens';
 
 interface TodayScreenProps {
   onOpenStudio: (artwork: Artwork) => void;
   onOpenScheduleTab: () => void;
 }
-
-const QUICK_FRAMING: Array<{ id: FramingMode; label: string }> = [
-  { id: 'cover', label: 'Fill' },
-  { id: 'matte', label: 'Matte' },
-  { id: 'blur', label: 'Blur' },
-];
 
 export function TodayScreen({ onOpenStudio, onOpenScheduleTab }: TodayScreenProps) {
   const insets = useSafeAreaInsets();
@@ -141,12 +136,12 @@ export function TodayScreen({ onOpenStudio, onOpenScheduleTab }: TodayScreenProp
           <View style={styles.labelRow}>
             <Text style={styles.eyebrow}>TODAY&apos;S MASTERPIECE</Text>
             <View style={styles.framingPills}>
-              {QUICK_FRAMING.map((item) => {
-                const active = schedule.framing === item.id;
+              {FRAMING_STYLES.map((styleSpec) => {
+                const active = schedule.framing === styleSpec.id;
                 return (
                   <Pressable
-                    key={item.id}
-                    onPress={() => updateSchedule({ framing: item.id })}
+                    key={styleSpec.id}
+                    onPress={() => updateSchedule({ framing: styleSpec.id })}
                     style={[styles.framingPill, active && styles.framingPillActive]}
                   >
                     <Text
@@ -155,7 +150,7 @@ export function TodayScreen({ onOpenStudio, onOpenScheduleTab }: TodayScreenProp
                         active && styles.framingPillTextActive,
                       ]}
                     >
-                      {item.label}
+                      {styleSpec.shortLabel}
                     </Text>
                   </Pressable>
                 );
