@@ -11,6 +11,7 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 ## Navigation & Routing
 
 - Navigation uses **Expo Router** under `src/app/` — every file there is a thin route or `_layout.tsx` navigator delegating to `src/screens/`, and all non-route code (screens, components, context, packages) stays outside `src/app/`.
+- Web SPA HTML customization (such as `<meta name="referrer" content="no-referrer" />` for AIC IIIF images) lives in `public/index.html` — Expo SDK 58 SPA mode (`web.bundler: "metro"` without `output: "static"`) does not render `src/app/+html.tsx`.
 - Import `Link`, `router`, `useRouter`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 

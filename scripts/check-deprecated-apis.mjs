@@ -93,6 +93,19 @@ function isDeclarationIdentifier(node) {
   return false;
 }
 
+function isReactNativeAlertReceiver(expr) {
+  let symbol = checker.getSymbolAtLocation(expr);
+  if (!symbol) return false;
+  if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) {
+    symbol = checker.getAliasedSymbol(symbol);
+  }
+  const declarations = symbol?.getDeclarations() ?? [];
+  return declarations.some((decl) => {
+    const fileName = decl.getSourceFile().fileName;
+    return fileName.includes('react-native') && symbol.getName() === 'Alert';
+  });
+}
+
 const findings = [];
 const seenKeys = new Set();
 let checkedFiles = 0;
@@ -116,6 +129,20 @@ for (const sourceFile of program.getSourceFiles()) {
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
+      if (
+        relPath.startsWith('src/') &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'alert' &&
+        isReactNativeAlertReceiver(node.expression.expression)
+      ) {
+        recordFinding(
+          sourceFile,
+          node.expression,
+          'Alert.alert',
+          'Alert.alert silently no-ops on Web — use an inline error banner or toast instead.'
+        );
+      }
+
       const signature = checker.getResolvedSignature(node);
       if (signature) {
         const msg = getDeprecatedMessageFromTags(signature.getJsDocTags());
@@ -143,7 +170,7 @@ for (const sourceFile of program.getSourceFiles()) {
 }
 
 if (findings.length > 0) {
-  console.error(`✖ found ${findings.length} deprecated API usage(s):`);
+  console.error(`✖ found ${findings.length} deprecated or disallowed API usage(s):`);
   for (const finding of findings) {
     console.error(
       `  ${finding.relPath}:${finding.line}:${finding.col} — ${finding.name}: ${finding.reason}`
@@ -152,4 +179,4 @@ if (findings.length > 0) {
   process.exit(1);
 }
 
-console.log(`✔ no deprecated API usages found (${checkedFiles} files checked)`);
+console.log(`✔ no deprecated or disallowed API usages found (${checkedFiles} files checked)`);

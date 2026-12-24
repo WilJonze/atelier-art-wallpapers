@@ -34,3 +34,10 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 - Do not add a second `SafeAreaProvider` in `src/app/_layout.tsx` (Expo Router already supplies one), and keep `unstable_settings.anchor` configured when root stacks present modal routes.
 - Route screens addressed by ID must retain the active resolved **Artwork** while mounted so in-screen mutations (such as un-favoriting a persisted Favorite) never drop the user into an unavailable state.
 - Never hardcode or commit secrets, tokens, or unverified third-party image URLs.
+
+## Cross-Platform UI & Museum APIs
+
+- Horizontal `ScrollView` filter strips inside flex columns must set `flexGrow: 0` and `flexShrink: 0` so `react-native-web` does not squash them alongside scrollable lists.
+- `expo-image` containers inside centered flex parents must use explicit or measured dimensions (never `width: '100%'` inside a shrink-wrapped parent) and provide an `onError` fallback (`imageUrl` → `thumbnailUrl` → calm fallback surface).
+- `useEffect` hooks that derive or retain state from props must use functional updaters (`setState(prev => ...)`) and must never list a state variable they unconditionally overwrite with a new object reference in their dependency array.
+- Omit non-CORS-safelisted custom request headers (such as `AIC-User-Agent`) in browser DOM runtimes so museum WAFs do not block `OPTIONS` preflights, and keep `<meta name="referrer" content="no-referrer" />` in `public/index.html` so AIC IIIF images load on localhost Web.
