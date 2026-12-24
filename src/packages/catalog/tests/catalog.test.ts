@@ -172,3 +172,73 @@ test('catalog falls back to bundled Curated Highlights when museums are unreacha
   assert.equal(results.length, getCuratedHighlights().length);
   assert.ok(getCollections().length >= 7);
 });
+
+test('catalog resolves bundled Curated Highlights by ID before any network fetch and rejects blank or unknown IDs', () => {
+  const catalog = createCatalog({
+    fetch: async () => {
+      throw new Error('should not fetch');
+    },
+  });
+
+  const highlight = getCuratedHighlights()[0];
+  assert.equal(catalog.getArtworkById(highlight.id)?.title, highlight.title);
+  assert.equal(catalog.getArtworkById(''), undefined);
+  assert.equal(catalog.getArtworkById('   '), undefined);
+  assert.equal(catalog.getArtworkById('aic-does-not-exist'), undefined);
+});
+
+test('catalog remembers fetched Artworks across queries, promotes recent lookups via LRU, and never evicts Curated Highlights', async () => {
+  const catalog = createCatalog({
+    fetch: createFakeMuseumFetch(),
+    maxRememberedArtworks: 2,
+  });
+
+  const highlight = getCuratedHighlights()[0];
+  const firstFetch = await catalog.fetchArtworks({
+    query: 'Monet',
+    source: 'all',
+    page: 1,
+  });
+
+  // 3 Artworks fetched ['aic-101', 'cma-202', 'met-301'] with maxRememberedArtworks: 2
+  // Oldest ('aic-101') is evicted, newest two remain, and Curated Highlight stays available.
+  assert.deepEqual(
+    firstFetch.map((artwork) => artwork.id),
+    ['aic-101', 'cma-202', 'met-301']
+  );
+  assert.equal(catalog.getArtworkById('aic-101'), undefined);
+  assert.equal(catalog.getArtworkById('  cma-202  ')?.title, 'Water Lilies (Agapanthus)');
+  assert.equal(catalog.getArtworkById(highlight.id)?.id, highlight.id);
+
+  // Accessing 'cma-202' above promoted it ahead of 'met-301'. Fetching 'aic-101' alone in a
+  // second query must evict the untouched 'met-301' while keeping 'cma-202' and 'aic-101'.
+  await catalog.fetchArtworks({
+    query: 'Monet',
+    source: 'aic',
+    page: 1,
+  });
+
+  assert.equal(catalog.getArtworkById('aic-101')?.title, 'Impression, Sunrise Study');
+  assert.equal(catalog.getArtworkById('cma-202')?.title, 'Water Lilies (Agapanthus)');
+  assert.equal(catalog.getArtworkById('met-301'), undefined);
+  assert.equal(catalog.getArtworkById(highlight.id)?.id, highlight.id);
+});
+
+test('catalog handles zero and non-finite session cache bounds safely', async () => {
+  const highlight = getCuratedHighlights()[0];
+
+  const zeroBoundCatalog = createCatalog({
+    fetch: createFakeMuseumFetch(),
+    maxRememberedArtworks: 0,
+  });
+  await zeroBoundCatalog.fetchArtworks({ query: 'Monet', source: 'aic', page: 1 });
+  assert.equal(zeroBoundCatalog.getArtworkById('aic-101'), undefined);
+  assert.equal(zeroBoundCatalog.getArtworkById(highlight.id)?.id, highlight.id);
+
+  const nanBoundCatalog = createCatalog({
+    fetch: createFakeMuseumFetch(),
+    maxRememberedArtworks: Number.NaN,
+  });
+  await nanBoundCatalog.fetchArtworks({ query: 'Monet', source: 'aic', page: 1 });
+  assert.equal(nanBoundCatalog.getArtworkById('aic-101')?.id, 'aic-101');
+});

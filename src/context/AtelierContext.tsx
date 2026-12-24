@@ -15,6 +15,7 @@ import {
 type AtelierContextValue = RotationSnapshot &
   Pick<
     RotationEngine,
+    | 'findArtworkById'
     | 'isFavorite'
     | 'toggleFavorite'
     | 'shuffleTodayArtwork'
@@ -47,6 +48,7 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AtelierContextValue>(
     () => ({
       ...snapshot,
+      findArtworkById: engine.findArtworkById,
       isFavorite: engine.isFavorite,
       toggleFavorite: engine.toggleFavorite,
       shuffleTodayArtwork: engine.shuffleTodayArtwork,

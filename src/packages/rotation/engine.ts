@@ -24,6 +24,7 @@ export type { KeyValueStore };
 export interface RotationCatalogPort {
   fetchArtworks(params: FetchArtworksParams): Promise<Artwork[]>;
   getCuratedHighlights(): Artwork[];
+  getArtworkById(artworkId: string): Artwork | undefined;
 }
 
 export interface RotationWallpaperPort {
@@ -65,6 +66,7 @@ export interface RotationEngine {
   getSnapshot(): RotationSnapshot;
   subscribe(listener: () => void): () => void;
   bootstrap(): Promise<void>;
+  findArtworkById(artworkId: string): Artwork | undefined;
   isFavorite(artworkId: string): boolean;
   toggleFavorite(artwork: Artwork): Promise<void>;
   setTodayArtwork(artwork: Artwork): Promise<void>;
@@ -338,6 +340,26 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
         bootstrapPromise = runBootstrap();
       }
       return bootstrapPromise;
+    },
+
+    findArtworkById(artworkId: string): Artwork | undefined {
+      const trimmedId = artworkId.trim();
+      if (!trimmedId) return undefined;
+
+      if (snapshot.todayArtwork.id === trimmedId) {
+        return snapshot.todayArtwork;
+      }
+
+      const inFavorites = snapshot.favorites.find((artwork) => artwork.id === trimmedId);
+      if (inFavorites) return inFavorites;
+
+      const inHistory = snapshot.history.find((record) => record.artwork.id === trimmedId);
+      if (inHistory) return inHistory.artwork;
+
+      const inQueue = snapshot.dailyPool.find((artwork) => artwork.id === trimmedId);
+      if (inQueue) return inQueue;
+
+      return catalog.getArtworkById(trimmedId);
     },
 
     isFavorite(artworkId: string): boolean {
