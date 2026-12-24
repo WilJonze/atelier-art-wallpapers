@@ -164,17 +164,20 @@ export async function searchAicArchive(
   throwIfAborted(options.signal);
 
   const iiifBase = json.config?.iiif_url || AIC_IIIF_DEFAULT;
-  const rawItems = json.data ?? [];
-  const artworks = rawItems
-    .map((item) => normalizeAicArtwork(item, iiifBase))
+  const rawRecords = json.data ?? [];
+  const artworks = rawRecords
+    .map((record) => normalizeAicArtwork(record, iiifBase))
     .filter((art): art is Artwork => art !== null);
 
   const currentPage = json.pagination?.current_page;
   const totalPages = json.pagination?.total_pages;
   const hasMore =
-    typeof currentPage === 'number' && typeof totalPages === 'number'
-      ? currentPage < totalPages
-      : rawItems.length >= limit;
+    typeof currentPage === 'number' &&
+    typeof totalPages === 'number' &&
+    Number.isFinite(currentPage) &&
+    Number.isFinite(totalPages)
+      ? rawRecords.length > 0 && currentPage < totalPages
+      : rawRecords.length >= limit;
 
   return { artworks, hasMore };
 }

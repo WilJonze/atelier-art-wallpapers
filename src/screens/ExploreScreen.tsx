@@ -52,12 +52,6 @@ function formatArchiveList(archives: ArchiveHealth[]): string {
   return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
 }
 
-function isAbortLikeError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const candidate = error as { name?: unknown; code?: unknown };
-  return candidate.name === 'AbortError' || candidate.code === 'ABORT_ERR';
-}
-
 export function ExploreScreen({ onSelectArtwork }: ExploreScreenProps) {
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite, schedule } = useAtelier();
@@ -72,7 +66,7 @@ export function ExploreScreen({ onSelectArtwork }: ExploreScreenProps) {
   const [hasMore, setHasMore] = useState(false);
   const [usingHighlightsFallback, setUsingHighlightsFallback] = useState(false);
   const [failedSearch, setFailedSearch] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [statusBanner, setStatusBanner] = useState<ArchiveStatusBanner | null>(null);
 
@@ -85,8 +79,10 @@ export function ExploreScreen({ onSelectArtwork }: ExploreScreenProps) {
       abortRef.current = controller;
 
       if (append) {
+        setLoading(false);
         setLoadingMore(true);
       } else {
+        setLoadingMore(false);
         setLoading(true);
         setHasMore(false);
         setFailedSearch(false);
@@ -189,10 +185,12 @@ export function ExploreScreen({ onSelectArtwork }: ExploreScreenProps) {
           setStatusBanner(null);
         }
       } catch (err) {
-        if (controller.signal.aborted || isAbortLikeError(err)) {
+        if (controller.signal.aborted) {
           return;
         }
         if (!append) {
+          setArtworks([]);
+          setPage(1);
           setHasMore(false);
           setUsingHighlightsFallback(false);
           setFailedSearch(true);

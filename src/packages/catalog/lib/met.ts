@@ -1,4 +1,4 @@
-import { isAbortError, throwIfAborted } from './abort';
+import { rethrowIfCallerAborted, throwIfAborted } from './abort';
 import { ArchiveSearchResult, Artwork, FetchLike } from './types';
 
 const MET_SEARCH_URL = 'https://collectionapi.metmuseum.org/public/collection/v1.1/search';
@@ -84,9 +84,7 @@ async function fetchMetObject(
     const normalized = normalizeMetArtwork(raw);
     return normalized ? { kind: 'artwork', artwork: normalized } : { kind: 'skipped' };
   } catch (error) {
-    if (isAbortError(error, signal)) {
-      throw error;
-    }
+    rethrowIfCallerAborted(error, signal);
     return {
       kind: 'error',
       message: error instanceof Error ? error.message : 'Met object fetch failed',
@@ -139,20 +137,24 @@ export async function searchMetArchive(
     (outcome): outcome is Extract<MetObjectOutcome, { kind: 'error' }> =>
       outcome.kind === 'error'
   );
-  if (slice.length > 0 && errorOutcomes.length === slice.length) {
-    throw new Error(errorOutcomes[0].message);
-  }
-
-  const artworks = outcomes
+  const validArtworks = outcomes
     .filter(
       (outcome): outcome is Extract<MetObjectOutcome, { kind: 'artwork' }> =>
         outcome.kind === 'artwork'
     )
-    .map((outcome) => outcome.artwork)
-    .slice(0, limit);
+    .map((outcome) => outcome.artwork);
+
+  if (validArtworks.length === 0 && errorOutcomes.length > 0) {
+    throw new Error(errorOutcomes[0].message);
+  }
+
+  const artworks = validArtworks.slice(0, limit);
+  const exhaustedIds = start + slice.length >= ids.length;
+  const hasMore =
+    start + limit < ids.length && !(exhaustedIds && validArtworks.length <= limit);
 
   return {
     artworks,
-    hasMore: start + limit < ids.length,
+    hasMore,
   };
 }

@@ -12,8 +12,7 @@ export function createAbortError(signal?: AbortSignal): Error {
   return error;
 }
 
-export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted) return true;
+export function isAbortError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const candidate = error as { name?: unknown; code?: unknown };
   return candidate.name === 'AbortError' || candidate.code === 'ABORT_ERR';
@@ -22,5 +21,11 @@ export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw createAbortError(signal);
+  }
+}
+
+export function rethrowIfCallerAborted(error: unknown, signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw isAbortError(error) ? error : createAbortError(signal);
   }
 }

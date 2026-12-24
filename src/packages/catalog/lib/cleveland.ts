@@ -104,16 +104,16 @@ export async function searchClevelandArchive(
   const json = (await response.json()) as ClevelandResponse;
   throwIfAborted(options.signal);
 
-  const rawItems = json.data ?? [];
-  const artworks = rawItems
+  const rawRecords = json.data ?? [];
+  const artworks = rawRecords
     .map(normalizeClevelandArtwork)
     .filter((art): art is Artwork => art !== null);
 
   const total = json.info?.total;
   const hasMore =
-    typeof total === 'number'
-      ? rawItems.length > 0 && skip + rawItems.length < total
-      : rawItems.length >= limit;
+    typeof total === 'number' && Number.isFinite(total)
+      ? rawRecords.length > 0 && skip + rawRecords.length < total
+      : rawRecords.length >= limit;
 
   return { artworks, hasMore };
 }

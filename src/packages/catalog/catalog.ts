@@ -1,4 +1,4 @@
-import { isAbortError, throwIfAborted } from './lib/abort';
+import { rethrowIfCallerAborted, throwIfAborted } from './lib/abort';
 import { searchAicArchive } from './lib/aic';
 import { searchClevelandArchive } from './lib/cleveland';
 import { COLLECTIONS, findCollectionById } from './lib/collections';
@@ -104,9 +104,7 @@ async function runArchiveQuery(
       hasMore: result.hasMore,
     };
   } catch (error) {
-    if (isAbortError(error, signal)) {
-      throw error;
-    }
+    rethrowIfCallerAborted(error, signal);
     return {
       source,
       sourceName,
