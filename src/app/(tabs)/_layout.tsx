@@ -3,6 +3,10 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 import { colors } from '../../theme/tokens';
 
+function resolveIconColor(color: unknown): string | undefined {
+  return typeof color === 'string' ? color : undefined;
+}
+
 export default function TabsLayout() {
   return (
     <Tabs
@@ -28,11 +32,11 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Today',
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'sparkles' : 'sparkles-outline'}
               size={21}
-              color={focused ? colors.accent : colors.textMuted}
+              color={resolveIconColor(color)}
             />
           ),
         }}
@@ -41,11 +45,11 @@ export default function TabsLayout() {
         name="explore"
         options={{
           title: 'Explore',
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'compass' : 'compass-outline'}
               size={21}
-              color={focused ? colors.accent : colors.textMuted}
+              color={resolveIconColor(color)}
             />
           ),
         }}
@@ -54,11 +58,11 @@ export default function TabsLayout() {
         name="collection"
         options={{
           title: 'Saved',
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'heart' : 'heart-outline'}
               size={21}
-              color={focused ? colors.accent : colors.textMuted}
+              color={resolveIconColor(color)}
             />
           ),
         }}
@@ -67,11 +71,11 @@ export default function TabsLayout() {
         name="schedule"
         options={{
           title: 'Daily',
-          tabBarIcon: ({ focused }) => (
+          tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'calendar' : 'calendar-outline'}
               size={21}
-              color={focused ? colors.accent : colors.textMuted}
+              color={resolveIconColor(color)}
             />
           ),
         }}

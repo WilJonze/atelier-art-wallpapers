@@ -50,10 +50,10 @@ const curatedById = new Map<string, Artwork>(
 
 export function createCatalog(deps: CreateCatalogDeps = {}): Catalog {
   const fetchFn = deps.fetch ?? defaultFetch;
-  const maxRememberedArtworks = Math.max(
-    0,
-    deps.maxRememberedArtworks ?? DEFAULT_MAX_REMEMBERED_ARTWORKS
-  );
+  const rawMaxRemembered = deps.maxRememberedArtworks ?? DEFAULT_MAX_REMEMBERED_ARTWORKS;
+  const maxRememberedArtworks = Number.isFinite(rawMaxRemembered)
+    ? Math.max(0, Math.floor(rawMaxRemembered))
+    : DEFAULT_MAX_REMEMBERED_ARTWORKS;
   const rememberedArtworks = new Map<string, Artwork>();
 
   function rememberArtworks(artworks: Artwork[]): void {

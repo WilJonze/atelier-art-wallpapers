@@ -19,7 +19,7 @@ Prefer exposing a few focused root entry points (e.g. `index.ts` and `controller
 
 Checked automatically by `npm run lint:boundaries` (and included in `npm run check`):
 
-1. **Entry-point boundary from app**: App code (`App.tsx`, `src/screens/`, `src/components/`, `src/context/`) may import only a package's root entry points, never anything inside its subfolders.
+1. **Entry-point boundary from app**: App code (`src/app/`, `src/screens/`, `src/components/`, `src/context/`) may import only a package's root entry points, never anything inside its subfolders.
 2. **Entry-point boundary across packages**: A package's internal files import each other freely, but cross into other packages only through their root entry points.
 3. **Tests through entry points**: Files in `src/packages/<name>/tests/` test through public entry points (`../index`, `../controller`, or another package's entry point) and their own `tests/` fixtures — never `../lib/*`.
 4. **No circular dependencies**: Value-level dependency cycles are forbidden.

@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WallpaperPreview } from '../components/WallpaperPreview';
 import { useAtelier } from '../context/AtelierContext';
+import type { Artwork } from '../packages/catalog';
 import type { FramingMode, WallpaperTarget } from '../packages/rotation/schedule';
 import { saveArtworkToDevice } from '../packages/wallpaper';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -57,7 +58,29 @@ export function WallpaperStudioScreen({
     applying,
   } = useAtelier();
 
-  const artwork = findArtworkById(artworkId);
+  const normalizedArtworkId = artworkId.trim();
+  const liveArtwork = findArtworkById(normalizedArtworkId);
+
+  // Retain the last resolved Artwork for the active route ID so un-favoriting a
+  // persisted Favorite or refreshing the Rotation Queue never yanks Studio away.
+  const [retainedEntry, setRetainedEntry] = useState<{
+    id: string;
+    artwork: Artwork;
+  } | null>(() =>
+    liveArtwork ? { id: normalizedArtworkId, artwork: liveArtwork } : null
+  );
+
+  useEffect(() => {
+    if (liveArtwork) {
+      setRetainedEntry({ id: normalizedArtworkId, artwork: liveArtwork });
+    } else if (retainedEntry && retainedEntry.id !== normalizedArtworkId) {
+      setRetainedEntry(null);
+    }
+  }, [liveArtwork, normalizedArtworkId, retainedEntry]);
+
+  const artwork =
+    liveArtwork ??
+    (retainedEntry?.id === normalizedArtworkId ? retainedEntry.artwork : undefined);
 
   const [framing, setFraming] = useState<FramingMode>(schedule.framing);
   const [target, setTarget] = useState<WallpaperTarget>(schedule.target);
@@ -66,22 +89,21 @@ export function WallpaperStudioScreen({
   const [saving, setSaving] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const hasCustomizedRef = useRef(false);
+  const activeArtworkIdRef = useRef(normalizedArtworkId);
+  activeArtworkIdRef.current = normalizedArtworkId;
 
   useEffect(() => {
     hasCustomizedRef.current = false;
-    setFraming(schedule.framing);
-    setTarget(schedule.target);
-    setShowCaption(schedule.showCaption);
     setStatusBanner(null);
-  }, [artworkId]);
+  }, [normalizedArtworkId]);
 
   useEffect(() => {
-    if (ready && !hasCustomizedRef.current) {
+    if (!hasCustomizedRef.current) {
       setFraming(schedule.framing);
       setTarget(schedule.target);
       setShowCaption(schedule.showCaption);
     }
-  }, [ready, schedule.framing, schedule.target, schedule.showCaption]);
+  }, [normalizedArtworkId, ready, schedule.framing, schedule.target, schedule.showCaption]);
 
   if (!artwork) {
     return (
@@ -109,7 +131,8 @@ export function WallpaperStudioScreen({
             <Ionicons name="image-outline" size={42} color={colors.textMuted} />
             <Text style={styles.fallbackTitle}>Artwork unavailable</Text>
             <Text style={styles.fallbackBody}>
-              This artwork is not in your saved gallery or current museum session.
+              This artwork is not in your Favorites, Wallpaper History, or current museum
+              session.
             </Text>
             <Pressable onPress={onReturnHome} style={styles.fallbackBtn}>
               <Text style={styles.fallbackBtnText}>Back to Today</Text>
@@ -138,6 +161,7 @@ export function WallpaperStudioScreen({
   };
 
   const handleApply = async () => {
+    const requestId = normalizedArtworkId;
     try {
       if (Platform.OS !== 'web') {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -147,7 +171,9 @@ export function WallpaperStudioScreen({
         framing,
         showCaption,
       });
-      setStatusBanner(`${feedback.title}: ${feedback.message}`);
+      if (activeArtworkIdRef.current === requestId) {
+        setStatusBanner(`${feedback.title}: ${feedback.message}`);
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unable to apply wallpaper.';
       Alert.alert('Wallpaper Error', msg);
@@ -155,21 +181,29 @@ export function WallpaperStudioScreen({
   };
 
   const handleSave = async () => {
+    const requestId = normalizedArtworkId;
     setSaving(true);
     try {
       const res = await saveArtworkToDevice(artwork);
-      setStatusBanner(res.message);
+      if (activeArtworkIdRef.current === requestId) {
+        setStatusBanner(res.message);
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not save artwork.';
       Alert.alert('Save Error', msg);
     } finally {
-      setSaving(false);
+      if (activeArtworkIdRef.current === requestId) {
+        setSaving(false);
+      }
     }
   };
 
   const handlePinToday = async () => {
+    const requestId = normalizedArtworkId;
     await setTodayArtworkDirectly(artwork);
-    setStatusBanner(`Pinned "${artwork.title}" as Today's Masterpiece.`);
+    if (activeArtworkIdRef.current === requestId) {
+      setStatusBanner(`Pinned "${artwork.title}" as Today's Masterpiece.`);
+    }
   };
 
   return (

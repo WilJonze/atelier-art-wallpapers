@@ -17,7 +17,13 @@ export default function WallpaperStudioRoute() {
           router.replace('/');
         }
       }}
-      onReturnHome={() => router.replace('/')}
+      onReturnHome={() => {
+        if (router.canGoBack()) {
+          router.dismissTo('/');
+        } else {
+          router.replace('/');
+        }
+      }}
     />
   );
 }

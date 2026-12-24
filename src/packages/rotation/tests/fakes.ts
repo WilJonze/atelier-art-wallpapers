@@ -39,8 +39,10 @@ export function createFakeCatalog(options: {
   highlights?: Artwork[];
   fetchArtworks?: (params: FetchArtworksParams) => Promise<Artwork[]>;
   lookupArtworks?: Artwork[];
+  rememberFetched?: boolean;
 } = {}): RotationCatalogPort & { calls: FetchArtworksParams[] } {
   const highlights = options.highlights ?? getCuratedHighlights();
+  const rememberFetched = options.rememberFetched ?? true;
   const calls: FetchArtworksParams[] = [];
   const knownById = new Map<string, Artwork>();
   for (const artwork of [...highlights, ...(options.lookupArtworks ?? [])]) {
@@ -56,8 +58,10 @@ export function createFakeCatalog(options: {
       const results = options.fetchArtworks
         ? await options.fetchArtworks(params)
         : [...highlights];
-      for (const artwork of results) {
-        knownById.set(artwork.id, artwork);
+      if (rememberFetched) {
+        for (const artwork of results) {
+          knownById.set(artwork.id, artwork);
+        }
       }
       return results;
     },

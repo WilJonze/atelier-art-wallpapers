@@ -676,6 +676,11 @@ test('setTodayArtwork wins over a slow page-2 shuffleTodayArtwork fetch', async 
 
 test('findArtworkById resolves Today Masterpiece, hydrated Favorites, Wallpaper History, Rotation Queue, and catalog Artworks', async () => {
   const highlights = getCuratedHighlights();
+  const persistedTodayArt: Artwork = {
+    ...highlights[0],
+    id: 'aic-today-700',
+    title: 'Persisted Today Masterpiece',
+  };
   const persistedFavorite: Artwork = {
     ...highlights[1],
     id: 'cma-fav-701',
@@ -698,6 +703,10 @@ test('findArtworkById resolves Today Masterpiece, hydrated Favorites, Wallpaper 
   };
 
   const kv = createMemoryKv({
+    'atelier:today:v1': JSON.stringify({
+      dateKey: '2026-12-23',
+      artwork: persistedTodayArt,
+    }),
     'atelier:favorites:v1': JSON.stringify([persistedFavorite]),
     'atelier:history:v1': JSON.stringify([
       {
@@ -710,26 +719,35 @@ test('findArtworkById resolves Today Masterpiece, hydrated Favorites, Wallpaper 
     ]),
   });
 
+  // rememberFetched: false simulates catalog LRU eviction so queueArt is resolved strictly
+  // via snapshot.dailyPool rather than falling through to catalog.getArtworkById.
   const engine = createRotationEngine({
     catalog: createFakeCatalog({
       highlights: [highlights[0]],
       fetchArtworks: async () => [queueArt],
       lookupArtworks: [exploreArt],
+      rememberFetched: false,
     }),
     kv,
     wallpaper: createFakeWallpaper(),
     now: () => new Date(2026, 11, 23, 10, 0, 0),
   });
 
-  // Before bootstrap, Today's Masterpiece (initial highlight) and catalog lookups resolve immediately,
-  // while persisted Favorites/History wait for hydration.
+  // Before bootstrap, initial Curated Highlight and catalog lookups resolve immediately,
+  // while persisted Today's Masterpiece, Favorites, and History wait for hydration.
   assert.equal(engine.findArtworkById(highlights[0].id)?.id, highlights[0].id);
   assert.equal(engine.findArtworkById(exploreArt.id)?.title, 'Browsed Explore Painting');
+  assert.equal(engine.findArtworkById(persistedTodayArt.id), undefined);
   assert.equal(engine.findArtworkById(persistedFavorite.id), undefined);
   assert.equal(engine.findArtworkById(''), undefined);
+  assert.equal(engine.findArtworkById('   '), undefined);
 
   await engine.bootstrap();
 
+  assert.equal(
+    engine.findArtworkById(`  ${persistedTodayArt.id}  `)?.title,
+    'Persisted Today Masterpiece'
+  );
   assert.equal(engine.findArtworkById(persistedFavorite.id)?.title, 'Persisted Favorite Canvas');
   assert.equal(engine.findArtworkById(persistedHistoryArt.id)?.title, 'Persisted History Masterwork');
   assert.equal(engine.findArtworkById(queueArt.id)?.title, 'Queued Museum Painting');
