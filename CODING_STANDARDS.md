@@ -10,7 +10,7 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 ## Deep Modules & Seams
 
 - Business logic lives in deep modules under [`src/packages/`](./src/packages/README.md).
-- Keep public interfaces small: define public interfaces and factories directly in focused root entry points (`catalog.ts`, `engine.ts`, `controller.ts`, `schedule.ts`), keep `index.ts` limited to app-wired defaults, and hide implementation in `lib/`.
+- Keep public interfaces small: define public interfaces and factories directly in focused root entry points (`catalog.ts`, `engine.ts`, `controller.ts`, `schedule.ts`, `specs.ts`), keep `index.ts` limited to app-wired defaults, and hide implementation in `lib/`.
 - Do not introduce a port or adapter unless at least two real adapters exist (typically production + test).
 - Screens and UI modules render state and forward user intent; they do not own **Rotation Queue** selection, museum query assembly, or storage serialization.
 - Treat an error as caller cancellation only when the caller's `AbortSignal` is aborted (normalizing teardown errors to `AbortError`); let un-aborted per-archive aborts or timeouts degrade to archive-level errors so healthy **Museum Archives** still succeed.

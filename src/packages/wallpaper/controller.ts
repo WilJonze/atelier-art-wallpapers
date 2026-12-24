@@ -1,4 +1,4 @@
-import type { Artwork } from '../catalog';
+import { getCollectionById, type Artwork } from '../catalog';
 import {
   computeNextRunDate,
   type DailyScheduleConfig,
@@ -43,7 +43,9 @@ export interface RunDailyRotationResult {
   appliedAt: string;
 }
 
-export type NativeSchedulePayload = Omit<DailyScheduleConfig, 'preferPortrait'>;
+export type NativeSchedulePayload = Omit<DailyScheduleConfig, 'preferPortrait'> & {
+  fallbackQuery: string;
+};
 
 export interface SaveArtworkResult {
   ok: boolean;
@@ -96,6 +98,15 @@ export interface WallpaperController {
   scheduleDailyRotation(config: DailyScheduleConfig): Promise<ScheduleStatus>;
   getRotationStatus(fallbackConfig?: DailyScheduleConfig): Promise<ScheduleStatus>;
   runDailyRotationNow(): Promise<RunDailyRotationResult | null>;
+}
+
+function resolveCollectionFallbackQuery(
+  collection: DailyScheduleConfig['collection']
+): string {
+  if (collection === 'favorites') {
+    return '';
+  }
+  return getCollectionById(collection).aicQuery;
 }
 
 function buildPreviewFeedback(result: ApplyWallpaperResult): WallpaperActionFeedback {
@@ -248,6 +259,7 @@ export function createWallpaperController(
         framing: config.framing,
         showCaption: config.showCaption,
         collection: config.collection,
+        fallbackQuery: resolveCollectionFallbackQuery(config.collection),
         wifiOnly: config.wifiOnly,
       });
     },

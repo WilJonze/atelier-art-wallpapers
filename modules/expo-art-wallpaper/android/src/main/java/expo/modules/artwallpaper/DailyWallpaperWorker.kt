@@ -56,9 +56,12 @@ class DailyWallpaperWorker(
 
       var candidate = queued.firstOrNull { it.id !in recent }
 
-      // If queue is empty or all items were recently shown, fetch fresh public-domain art from AIC
-      if (candidate == null && config.collection != "favorites") {
-        val fetched = fetchFreshFromAic(config.collection)
+      // If queue is empty or all works were recently shown, fetch fresh public-domain art from AIC
+      if (candidate == null && config.collection != WallpaperContract.FAVORITES_COLLECTION) {
+        val resolvedQuery = config.fallbackQuery.trim().ifBlank {
+          WallpaperContract.DEFAULT_FALLBACK_QUERY
+        }
+        val fetched = fetchFreshFromAic(resolvedQuery)
         candidate = fetched.firstOrNull { it.id !in recent } ?: fetched.firstOrNull()
       }
 
@@ -95,18 +98,8 @@ class DailyWallpaperWorker(
       return candidate
     }
 
-    private fun collectionToQuery(collection: String): String = when (collection) {
-      "impressionism" -> "Impressionism Monet Renoir Degas"
-      "ukiyoe" -> "Hokusai Hiroshige woodblock print"
-      "renaissance" -> "Renaissance Baroque Rembrandt"
-      "landscapes" -> "landscape painting mountains seascape"
-      "portraits" -> "portrait painting oil canvas"
-      "modern" -> "Kandinsky Cezanne Gauguin Klimt"
-      else -> "Van Gogh Monet Seurat Hokusai Hopper"
-    }
-
-    private fun fetchFreshFromAic(collection: String): List<QueuedArtwork> {
-      val query = URLEncoder.encode(collectionToQuery(collection), "UTF-8")
+    private fun fetchFreshFromAic(fallbackQuery: String): List<QueuedArtwork> {
+      val query = URLEncoder.encode(fallbackQuery, "UTF-8")
       val page = ((System.currentTimeMillis() / 86_400_000L) % 4L).toInt() + 1
       val urlStr =
         "https://api.artic.edu/api/v1/artworks/search?q=$query" +
@@ -132,16 +125,16 @@ class DailyWallpaperWorker(
 
         buildList {
           for (i in 0 until data.length()) {
-            val item = data.optJSONObject(i) ?: continue
-            val imageId = item.optString("image_id", "")
+            val record = data.optJSONObject(i) ?: continue
+            val imageId = record.optString("image_id", "")
             if (imageId.isBlank() || imageId == "null") continue
-            val id = "aic-${item.optInt("id", i)}"
+            val id = "aic-${record.optInt("id", i)}"
             add(
               QueuedArtwork(
                 id = id,
-                title = item.optString("title", "Untitled"),
-                artist = item.optString("artist_title", "Unknown Artist").ifBlank { "Unknown Artist" },
-                date = item.optString("date_display", ""),
+                title = record.optString("title", "Untitled"),
+                artist = record.optString("artist_title", "Unknown Artist").ifBlank { "Unknown Artist" },
+                date = record.optString("date_display", ""),
                 imageUrl = "$iiifBase/$imageId/full/1686,/0/default.jpg",
                 dominantColor = "#18181D"
               )

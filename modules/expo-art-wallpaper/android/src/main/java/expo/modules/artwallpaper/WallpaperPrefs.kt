@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class QueuedArtwork(
+internal data class QueuedArtwork(
   val id: String,
   val title: String,
   val artist: String,
@@ -14,7 +14,7 @@ data class QueuedArtwork(
   val dominantColor: String
 )
 
-data class StoredScheduleConfig(
+internal data class StoredScheduleConfig(
   val enabled: Boolean,
   val hour: Int,
   val minute: Int,
@@ -22,6 +22,7 @@ data class StoredScheduleConfig(
   val framing: String,
   val showCaption: Boolean,
   val collection: String,
+  val fallbackQuery: String,
   val wifiOnly: Boolean
 )
 
@@ -34,23 +35,40 @@ internal class WallpaperPrefs(context: Context) {
       .putBoolean(KEY_ENABLED, config.enabled)
       .putInt(KEY_HOUR, config.hour)
       .putInt(KEY_MINUTE, config.minute)
-      .putString(KEY_TARGET, config.target)
-      .putString(KEY_FRAMING, config.framing)
+      .putString(KEY_TARGET, DisplayTarget.fromWireValue(config.target).wireValue)
+      .putString(KEY_FRAMING, FramingStyle.fromWireValue(config.framing).wireValue)
       .putBoolean(KEY_SHOW_CAPTION, config.showCaption)
       .putString(KEY_COLLECTION, config.collection)
+      .putString(KEY_FALLBACK_QUERY, config.fallbackQuery)
       .putBoolean(KEY_WIFI_ONLY, config.wifiOnly)
       .apply()
   }
 
   fun getScheduleConfig(): StoredScheduleConfig {
+    val collection =
+      prefs.getString(KEY_COLLECTION, WallpaperContract.DEFAULT_COLLECTION)
+        ?: WallpaperContract.DEFAULT_COLLECTION
+    val defaultFallbackQuery =
+      if (collection == WallpaperContract.FAVORITES_COLLECTION) {
+        ""
+      } else {
+        WallpaperContract.DEFAULT_FALLBACK_QUERY
+      }
+    val fallbackQuery = prefs.getString(KEY_FALLBACK_QUERY, null) ?: defaultFallbackQuery
+
     return StoredScheduleConfig(
       enabled = prefs.getBoolean(KEY_ENABLED, false),
       hour = prefs.getInt(KEY_HOUR, 7),
       minute = prefs.getInt(KEY_MINUTE, 0),
-      target = prefs.getString(KEY_TARGET, "both") ?: "both",
-      framing = prefs.getString(KEY_FRAMING, "cover") ?: "cover",
+      target = DisplayTarget.fromWireValue(
+        prefs.getString(KEY_TARGET, DisplayTarget.DEFAULT.wireValue)
+      ).wireValue,
+      framing = FramingStyle.fromWireValue(
+        prefs.getString(KEY_FRAMING, FramingStyle.DEFAULT.wireValue)
+      ).wireValue,
       showCaption = prefs.getBoolean(KEY_SHOW_CAPTION, false),
-      collection = prefs.getString(KEY_COLLECTION, "masterpieces") ?: "masterpieces",
+      collection = collection,
+      fallbackQuery = fallbackQuery,
       wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, false)
     )
   }
@@ -134,6 +152,7 @@ internal class WallpaperPrefs(context: Context) {
     private const val KEY_FRAMING = "framing"
     private const val KEY_SHOW_CAPTION = "show_caption"
     private const val KEY_COLLECTION = "collection"
+    private const val KEY_FALLBACK_QUERY = "fallback_query"
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_QUEUE_JSON = "artwork_queue_json"
     private const val KEY_RECENT_IDS = "recent_ids_json"

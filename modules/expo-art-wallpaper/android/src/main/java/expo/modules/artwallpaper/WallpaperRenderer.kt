@@ -22,14 +22,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-data class WallpaperRenderRequest(
+internal data class WallpaperRenderRequest(
   val imageUrl: String,
-  val framing: String = "cover",
+  val framing: String = FramingStyle.DEFAULT.wireValue,
   val showCaption: Boolean = false,
   val title: String = "",
   val artist: String = "",
   val date: String = "",
-  val matteColor: String = "#16161B"
+  val matteColor: String = WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR
 )
 
 internal object WallpaperRenderer {
@@ -59,10 +59,10 @@ internal object WallpaperRenderer {
       val output = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
       val canvas = Canvas(output)
 
-      when (request.framing) {
-        "matte" -> drawMatteComposition(canvas, source, targetW, targetH, request.matteColor)
-        "blur" -> drawBlurComposition(canvas, source, targetW, targetH)
-        else -> drawCoverComposition(canvas, source, targetW, targetH)
+      when (FramingStyle.fromWireValue(request.framing)) {
+        FramingStyle.MATTE -> drawMatteComposition(canvas, source, targetW, targetH, request.matteColor)
+        FramingStyle.BLUR -> drawBlurComposition(canvas, source, targetW, targetH)
+        FramingStyle.COVER -> drawCoverComposition(canvas, source, targetW, targetH)
       }
 
       if (request.showCaption && request.title.isNotBlank()) {
@@ -167,9 +167,9 @@ internal object WallpaperRenderer {
     matteHex: String
   ) {
     val baseColor = try {
-      blendDark(Color.parseColor(matteHex), 0.72f)
+      blendDark(Color.parseColor(matteHex), WallpaperContract.MATTE_DARKEN_RATIO)
     } catch (_: Exception) {
-      Color.parseColor("#141418")
+      Color.parseColor(WallpaperContract.MATTE_FALLBACK_BACKGROUND_COLOR)
     }
     canvas.drawColor(baseColor)
 
@@ -201,7 +201,7 @@ internal object WallpaperRenderer {
     canvas.drawRoundRect(shadowRect, 8f, 8f, shadowPaint)
 
     val matPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.parseColor("#F1ECE2")
+      color = Color.parseColor(WallpaperContract.MATTE_BORDER_COLOR)
     }
     canvas.drawRoundRect(outerRect, 6f, 6f, matPaint)
 
@@ -302,9 +302,15 @@ internal object WallpaperRenderer {
   }
 
   private fun blendDark(color: Int, factor: Float): Int {
-    val r = (Color.red(color) * (1f - factor) + 14f * factor).roundToInt().coerceIn(0, 255)
-    val g = (Color.green(color) * (1f - factor) + 14f * factor).roundToInt().coerceIn(0, 255)
-    val b = (Color.blue(color) * (1f - factor) + 18f * factor).roundToInt().coerceIn(0, 255)
+    val r = (Color.red(color) * (1f - factor) + WallpaperContract.MATTE_DARK_BLEND_RED * factor)
+      .roundToInt()
+      .coerceIn(0, 255)
+    val g = (Color.green(color) * (1f - factor) + WallpaperContract.MATTE_DARK_BLEND_GREEN * factor)
+      .roundToInt()
+      .coerceIn(0, 255)
+    val b = (Color.blue(color) * (1f - factor) + WallpaperContract.MATTE_DARK_BLEND_BLUE * factor)
+      .roundToInt()
+      .coerceIn(0, 255)
     return Color.rgb(r, g, b)
   }
 

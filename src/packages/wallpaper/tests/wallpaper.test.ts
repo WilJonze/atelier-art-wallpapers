@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getCuratedHighlights, type Artwork } from '../../catalog';
+import { getCollections, getCuratedHighlights, type Artwork } from '../../catalog';
 import {
   DEFAULT_SCHEDULE_CONFIG,
   type DailyScheduleConfig,
@@ -429,6 +429,7 @@ test('delegates Daily Rotation schedule, status, and immediate run to native bri
       framing: enabledConfig.framing,
       showCaption: enabledConfig.showCaption,
       collection: enabledConfig.collection,
+      fallbackQuery: 'Van Gogh Monet Seurat Hokusai Hopper Cassatt Renoir',
       wifiOnly: false,
     },
     {
@@ -439,6 +440,7 @@ test('delegates Daily Rotation schedule, status, and immediate run to native bri
       framing: pauseConfig.framing,
       showCaption: pauseConfig.showCaption,
       collection: pauseConfig.collection,
+      fallbackQuery: 'Van Gogh Monet Seurat Hokusai Hopper Cassatt Renoir',
       wifiOnly: true,
     },
   ]);
@@ -457,6 +459,46 @@ test('delegates Daily Rotation schedule, status, and immediate run to native bri
     artist: 'Vincent van Gogh',
     appliedAt: '2026-12-23T12:05:00.000Z',
   });
+});
+
+test('projects canonical AIC fallbackQuery for all 7 Curated Collections and empty fallbackQuery for Favorites', async () => {
+  const nativeHarness = createFakeNativeBridge({ supported: true });
+  const mediaHarness = createFakeMediaBridge();
+  const controller = createWallpaperController({
+    nativeBridge: nativeHarness.bridge,
+    mediaBridge: mediaHarness.bridge,
+  });
+
+  const expectedFallbackQueries: Record<string, string> = {
+    masterpieces: 'Van Gogh Monet Seurat Hokusai Hopper Cassatt Renoir',
+    impressionism: 'Impressionism Monet Renoir Degas Pissarro Sisley',
+    ukiyoe: 'Hokusai Hiroshige woodblock print Japan',
+    renaissance: 'Renaissance Baroque Rembrandt El Greco Botticelli',
+    landscapes: 'landscape painting seascape mountains sky',
+    portraits: 'portrait painting oil on canvas',
+    modern: 'Kandinsky Modigliani Cezanne Gauguin Klimt abstract',
+  };
+
+  const curatedCollections = getCollections();
+  assert.equal(curatedCollections.length, 7);
+
+  for (const collection of curatedCollections) {
+    await controller.scheduleDailyRotation({
+      ...DEFAULT_SCHEDULE_CONFIG,
+      collection: collection.id,
+    });
+    const projected = nativeHarness.scheduledConfigs.at(-1);
+    assert.equal(projected?.collection, collection.id);
+    assert.equal(projected?.fallbackQuery, expectedFallbackQueries[collection.id]);
+  }
+
+  await controller.scheduleDailyRotation({
+    ...DEFAULT_SCHEDULE_CONFIG,
+    collection: 'favorites',
+  });
+  const favoritesProjected = nativeHarness.scheduledConfigs.at(-1);
+  assert.equal(favoritesProjected?.collection, 'favorites');
+  assert.equal(favoritesProjected?.fallbackQuery, '');
 });
 
 test('saves Artwork on Web by opening full-resolution URL in a new tab without touching gallery permissions or cache', async () => {

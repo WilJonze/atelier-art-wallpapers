@@ -10,10 +10,10 @@ internal object WallpaperApplier {
   fun applyBitmap(context: Context, bitmap: Bitmap, target: String) {
     val manager = WallpaperManager.getInstance(context.applicationContext)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-      val flags = when (target) {
-        "home" -> WallpaperManager.FLAG_SYSTEM
-        "lock" -> WallpaperManager.FLAG_LOCK
-        else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+      val flags = when (DisplayTarget.fromWireValue(target)) {
+        DisplayTarget.HOME -> WallpaperManager.FLAG_SYSTEM
+        DisplayTarget.LOCK -> WallpaperManager.FLAG_LOCK
+        DisplayTarget.BOTH -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
       }
       manager.setBitmap(bitmap, null, true, flags)
     } else {
