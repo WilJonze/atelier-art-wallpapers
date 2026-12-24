@@ -107,7 +107,9 @@ export function darkenMatteHex(
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
 
-  const clampedRatio = Math.min(1, Math.max(0, ratio));
+  const clampedRatio = Number.isFinite(ratio)
+    ? Math.min(1, Math.max(0, ratio))
+    : MATTE_COMPOSITION_SPEC.darkenRatio;
   const { darkBlendTarget } = MATTE_COMPOSITION_SPEC;
   const mix = (channel: number, target: number) =>
     Math.round(channel * (1 - clampedRatio) + target * clampedRatio)

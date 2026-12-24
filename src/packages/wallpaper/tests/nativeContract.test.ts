@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { getCollectionById } from '../../catalog';
+import { getCollectionById, getCollections } from '../../catalog';
 import {
   DISPLAY_TARGETS,
   FRAMING_STYLES,
   MATTE_COMPOSITION_SPEC,
 } from '../specs';
 
-const MODULE_ROOT = path.resolve(process.cwd(), 'modules/expo-art-wallpaper');
+// Compiled test files live in .test-dist/packages/wallpaper/tests/, four levels below repo root.
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
+const MODULE_ROOT = path.join(REPO_ROOT, 'modules/expo-art-wallpaper');
 const KOTLIN_ROOT = path.join(
   MODULE_ROOT,
   'android/src/main/java/expo/modules/artwallpaper'
@@ -23,24 +25,58 @@ function readKotlin(filename: string): string {
   return fs.readFileSync(path.join(KOTLIN_ROOT, filename), 'utf8');
 }
 
-test('Android Kotlin WallpaperContract matches TypeScript Framing Style, Display Target, and Museum Matte specs', () => {
+function extractKotlinEnumWireValues(source: string, enumName: string): string[] {
+  const enumMatch = source.match(
+    new RegExp(`enum class ${enumName}\\([^)]*\\)\\s*\\{([\\s\\S]*?);`)
+  );
+  assert.ok(enumMatch, `Expected enum class ${enumName} declaration in WallpaperContract.kt`);
+  const entries = [...enumMatch[1].matchAll(/[A-Z_]+\("([^"]+)"\)/g)].map(
+    (match) => match[1]
+  );
+  return entries;
+}
+
+function extractTsInterfaceKeys(source: string, interfaceName: string): string[] {
+  const ifaceMatch = source.match(
+    new RegExp(`export interface ${interfaceName}\\s*\\{([\\s\\S]*?)\\n\\}`)
+  );
+  assert.ok(ifaceMatch, `Expected export interface ${interfaceName} in modules/expo-art-wallpaper/index.ts`);
+  return [...ifaceMatch[1].matchAll(/^\s*([a-zA-Z0-9_]+)\??:\s/gm)].map(
+    (match) => match[1]
+  );
+}
+
+function extractTsInterfaceMethods(source: string, interfaceName: string): string[] {
+  const ifaceMatch = source.match(
+    new RegExp(`export interface ${interfaceName}\\s*\\{([\\s\\S]*?)\\n\\}`)
+  );
+  assert.ok(ifaceMatch, `Expected export interface ${interfaceName} in modules/expo-art-wallpaper/index.ts`);
+  return [...ifaceMatch[1].matchAll(/^\s*([a-zA-Z0-9_]+)\(/gm)].map((match) => match[1]);
+}
+
+function extractKotlinRegisteredFunctions(source: string): string[] {
+  return [...source.matchAll(/(?:Async)?Function\("([^"]+)"\)/g)].map((match) => match[1]);
+}
+
+test('Android Kotlin WallpaperContract matches TypeScript Framing Style, Display Target, collection keys, and Museum Matte specs', () => {
   const contractKt = readKotlin('WallpaperContract.kt');
 
-  for (const framing of FRAMING_STYLES) {
-    assert.match(
-      contractKt,
-      new RegExp(`"${framing.id}"`),
-      `WallpaperContract.kt must declare Framing Style wire value "${framing.id}"`
-    );
-  }
+  const kotlinFramingValues = extractKotlinEnumWireValues(contractKt, 'FramingStyle');
+  assert.deepEqual(
+    kotlinFramingValues,
+    FRAMING_STYLES.map((spec) => spec.id)
+  );
+  assert.match(contractKt, /enum class FramingStyle[\s\S]*?val DEFAULT = COVER/);
 
-  for (const target of DISPLAY_TARGETS) {
-    assert.match(
-      contractKt,
-      new RegExp(`"${target.id}"`),
-      `WallpaperContract.kt must declare Display Target wire value "${target.id}"`
-    );
-  }
+  const kotlinTargetValues = extractKotlinEnumWireValues(contractKt, 'DisplayTarget');
+  assert.deepEqual(
+    [...kotlinTargetValues].sort(),
+    DISPLAY_TARGETS.map((spec) => spec.id).sort()
+  );
+  assert.match(contractKt, /enum class DisplayTarget[\s\S]*?val DEFAULT = BOTH/);
+
+  assert.ok(contractKt.includes('const val DEFAULT_COLLECTION = "masterpieces"'));
+  assert.ok(contractKt.includes('const val FAVORITES_COLLECTION = "favorites"'));
 
   const masterpiecesQuery = getCollectionById('masterpieces').aicQuery;
   assert.ok(
@@ -48,24 +84,20 @@ test('Android Kotlin WallpaperContract matches TypeScript Framing Style, Display
     'WallpaperContract.kt DEFAULT_FALLBACK_QUERY must match catalog masterpieces aicQuery'
   );
   assert.ok(
-    contractKt.includes(`const val MATTE_BORDER_COLOR = "${MATTE_COMPOSITION_SPEC.borderColor}"`),
-    'WallpaperContract.kt MATTE_BORDER_COLOR must match TypeScript MATTE_COMPOSITION_SPEC.borderColor'
+    contractKt.includes(`const val MATTE_BORDER_COLOR = "${MATTE_COMPOSITION_SPEC.borderColor}"`)
   );
   assert.ok(
-    contractKt.includes(`const val MATTE_DARKEN_RATIO = ${MATTE_COMPOSITION_SPEC.darkenRatio}f`),
-    'WallpaperContract.kt MATTE_DARKEN_RATIO must match TypeScript MATTE_COMPOSITION_SPEC.darkenRatio'
+    contractKt.includes(`const val MATTE_DARKEN_RATIO = ${MATTE_COMPOSITION_SPEC.darkenRatio}f`)
   );
   assert.ok(
     contractKt.includes(
       `const val MATTE_FALLBACK_BACKGROUND_COLOR = "${MATTE_COMPOSITION_SPEC.fallbackBackgroundColor}"`
-    ),
-    'WallpaperContract.kt MATTE_FALLBACK_BACKGROUND_COLOR must match TypeScript MATTE_COMPOSITION_SPEC.fallbackBackgroundColor'
+    )
   );
   assert.ok(
     contractKt.includes(
       `const val DEFAULT_MATTE_SOURCE_COLOR = "${MATTE_COMPOSITION_SPEC.defaultMatteSourceColor}"`
-    ),
-    'WallpaperContract.kt DEFAULT_MATTE_SOURCE_COLOR must match TypeScript MATTE_COMPOSITION_SPEC.defaultMatteSourceColor'
+    )
   );
   assert.ok(
     contractKt.includes(
@@ -84,51 +116,110 @@ test('Android Kotlin WallpaperContract matches TypeScript Framing Style, Display
   );
 });
 
-test('Android Kotlin module and JS bridge sync fallbackQuery, drop duplicated collection queries, and remove orphaned cancelDailyRotationAsync', () => {
+test('Android Kotlin module bridge methods and wire payload keys match TypeScript declarations exactly', () => {
   const indexTs = readFile('index.ts');
   const moduleKt = readKotlin('ExpoArtWallpaperModule.kt');
+  const prefsKt = readKotlin('WallpaperPrefs.kt');
+
+  const tsBridgeMethods = extractTsInterfaceMethods(
+    indexTs,
+    'NativeExpoArtWallpaperModule'
+  );
+  const kotlinBridgeMethods = extractKotlinRegisteredFunctions(moduleKt);
+  assert.deepEqual([...kotlinBridgeMethods].sort(), [...tsBridgeMethods].sort());
+  assert.equal(kotlinBridgeMethods.includes('cancelDailyRotationAsync'), false);
+
+  const applyKeys = extractTsInterfaceKeys(indexTs, 'NativeApplyWallpaperOptions');
+  assert.deepEqual(applyKeys, [
+    'artworkId',
+    'imageUrl',
+    'target',
+    'framing',
+    'showCaption',
+    'title',
+    'artist',
+    'date',
+    'matteColor',
+  ]);
+  for (const key of applyKeys) {
+    assert.ok(
+      moduleKt.includes(`options["${key}"]`),
+      `ExpoArtWallpaperModule.kt must read options["${key}"] in applyWallpaperAsync`
+    );
+  }
+
+  const scheduleKeys = extractTsInterfaceKeys(indexTs, 'NativeScheduleConfig');
+  assert.deepEqual(scheduleKeys, [
+    'enabled',
+    'hour',
+    'minute',
+    'target',
+    'framing',
+    'showCaption',
+    'collection',
+    'fallbackQuery',
+    'wifiOnly',
+  ]);
+  for (const key of scheduleKeys) {
+    assert.ok(
+      moduleKt.includes(`configMap["${key}"]`),
+      `ExpoArtWallpaperModule.kt must read configMap["${key}"] in scheduleDailyRotationAsync`
+    );
+  }
+
+  // Disable-via-schedule must still cancel unique periodic work
+  assert.match(
+    moduleKt,
+    /if\s*\(!enabled\)\s*\{\s*workManager\.cancelUniqueWork\(DailyWallpaperWorker\.WORK_NAME\)/
+  );
+
+  // Queued Artwork JSON contract keys read by WallpaperPrefs
+  for (const key of ['id', 'title', 'artist', 'date', 'imageUrl', 'dominantColor']) {
+    assert.ok(
+      prefsKt.includes(`obj.optString("${key}"`),
+      `WallpaperPrefs.kt must read queued Artwork key "${key}"`
+    );
+  }
+});
+
+test('Android Kotlin worker, prefs, applier, and renderer use centralized WallpaperContract with zero drifted literals', () => {
   const workerKt = readKotlin('DailyWallpaperWorker.kt');
   const prefsKt = readKotlin('WallpaperPrefs.kt');
   const applierKt = readKotlin('WallpaperApplier.kt');
   const rendererKt = readKotlin('WallpaperRenderer.kt');
 
-  assert.match(indexTs, /fallbackQuery:\s*string;/);
-  assert.equal(indexTs.includes('cancelDailyRotationAsync'), false);
-
-  assert.equal(
-    moduleKt.includes('cancelDailyRotationAsync'),
-    false,
-    'ExpoArtWallpaperModule.kt must not keep orphaned cancelDailyRotationAsync'
-  );
-  assert.ok(
-    moduleKt.includes('configMap["fallbackQuery"]'),
-    'ExpoArtWallpaperModule.kt must read fallbackQuery from scheduleDailyRotationAsync config'
-  );
-  assert.ok(moduleKt.includes('DisplayTarget.fromWireValue'));
-  assert.ok(moduleKt.includes('FramingStyle.fromWireValue'));
-
-  assert.equal(
-    workerKt.includes('collectionToQuery'),
-    false,
-    'DailyWallpaperWorker.kt must not duplicate a hardcoded collectionToQuery lookup table'
-  );
-  assert.ok(
-    workerKt.includes('config.fallbackQuery'),
-    'DailyWallpaperWorker.kt must use persisted config.fallbackQuery'
-  );
+  assert.equal(workerKt.includes('collectionToQuery'), false);
+  assert.ok(workerKt.includes('config.fallbackQuery'));
   assert.ok(workerKt.includes('WallpaperContract.FAVORITES_COLLECTION'));
+  assert.ok(workerKt.includes('WallpaperContract.DEFAULT_FALLBACK_QUERY'));
+  assert.ok(workerKt.includes('WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR'));
 
+  // No non-default Curated Collection IDs hardcoded in DailyWallpaperWorker.kt
+  for (const collection of getCollections()) {
+    if (collection.id === 'masterpieces') continue;
+    assert.equal(
+      workerKt.includes(`"${collection.id}"`),
+      false,
+      `DailyWallpaperWorker.kt must not hardcode Curated Collection "${collection.id}"`
+    );
+  }
+
+  assert.ok(prefsKt.includes('val target: DisplayTarget'));
+  assert.ok(prefsKt.includes('val framing: FramingStyle'));
   assert.ok(prefsKt.includes('val fallbackQuery: String'));
   assert.ok(prefsKt.includes('KEY_FALLBACK_QUERY'));
-  assert.ok(prefsKt.includes('DisplayTarget.fromWireValue'));
-  assert.ok(prefsKt.includes('FramingStyle.fromWireValue'));
+  assert.ok(prefsKt.includes('WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR'));
+  assert.equal(prefsKt.includes('#18181D'), false);
+  assert.equal(workerKt.includes('#18181D'), false);
 
-  assert.ok(applierKt.includes('DisplayTarget.fromWireValue'));
-  assert.ok(rendererKt.includes('FramingStyle.fromWireValue'));
+  assert.ok(applierKt.includes('target: DisplayTarget'));
+  assert.ok(rendererKt.includes('val framing: FramingStyle = FramingStyle.DEFAULT'));
   assert.ok(rendererKt.includes('WallpaperContract.MATTE_BORDER_COLOR'));
-  assert.equal(
-    rendererKt.includes('#F1ECE2'),
-    false,
-    'WallpaperRenderer.kt must not retain drifted #F1ECE2 mat border hex'
-  );
+  assert.ok(rendererKt.includes('WallpaperContract.MATTE_DARKEN_RATIO'));
+  assert.ok(rendererKt.includes('WallpaperContract.MATTE_FALLBACK_BACKGROUND_COLOR'));
+  assert.ok(rendererKt.includes('WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR'));
+  assert.ok(rendererKt.includes('WallpaperContract.MATTE_DARK_BLEND_RED'));
+  assert.ok(rendererKt.includes('WallpaperContract.MATTE_DARK_BLEND_GREEN'));
+  assert.ok(rendererKt.includes('WallpaperContract.MATTE_DARK_BLEND_BLUE'));
+  assert.equal(rendererKt.includes('#F1ECE2'), false);
 });

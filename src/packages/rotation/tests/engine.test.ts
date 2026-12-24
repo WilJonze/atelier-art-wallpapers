@@ -754,3 +754,35 @@ test('findArtworkById resolves Today Masterpiece, hydrated Favorites, Wallpaper 
   assert.equal(engine.findArtworkById(exploreArt.id)?.title, 'Browsed Explore Painting');
   assert.equal(engine.findArtworkById('unknown-artwork-id'), undefined);
 });
+
+test('bootstrap normalizes invalid persisted Framing Style and Display Target values to defaults', async () => {
+  const highlights = getCuratedHighlights();
+  const kv = createMemoryKv({
+    'atelier:schedule:v1': JSON.stringify({
+      enabled: true,
+      hour: 9,
+      minute: 30,
+      target: 'desktop',
+      framing: 'stretch',
+      collection: 'ukiyoe',
+    }),
+  });
+
+  const engine = createRotationEngine({
+    catalog: createFakeCatalog({
+      highlights: [highlights[0]],
+      fetchArtworks: async () => [highlights[0]],
+    }),
+    kv,
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 23, 8, 0, 0),
+  });
+
+  await engine.bootstrap();
+
+  assert.equal(engine.getSnapshot().schedule.target, 'both');
+  assert.equal(engine.getSnapshot().schedule.framing, 'cover');
+  assert.equal(engine.getSnapshot().schedule.hour, 9);
+  assert.equal(engine.getSnapshot().schedule.minute, 30);
+  assert.equal(engine.getSnapshot().schedule.collection, 'ukiyoe');
+});

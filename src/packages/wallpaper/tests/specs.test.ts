@@ -97,6 +97,15 @@ test('exposes shared Museum Matte visual tokens and deterministic hex darkening'
   // g = 81 (0x51)
   // b = round(255 * 0.28 + 18 * 0.72) = round(84.36) = 84 (0x54)
   assert.equal(darkenMatteHex('#FFFFFF'), '#515154');
+  assert.equal(darkenMatteHex('  ffffff  '), '#515154');
+  assert.equal(darkenMatteHex('#FFFFFF', Number.NaN), '#515154');
+  assert.equal(darkenMatteHex('#FFFFFF', 0), '#ffffff');
+  assert.equal(darkenMatteHex('#FFFFFF', -0.5), '#ffffff');
+  assert.equal(darkenMatteHex('#FFFFFF', 1), '#0e0e12');
+  assert.equal(darkenMatteHex('#FFFFFF', 2), '#0e0e12');
   assert.equal(darkenMatteHex('invalid'), '#141418');
+  assert.equal(darkenMatteHex(''), '#141418');
+  assert.equal(darkenMatteHex('#FFF'), '#141418');
+  assert.equal(darkenMatteHex('#80FFFFFF'), '#141418');
   assert.equal(darkenMatteHex('#GGGGGG'), '#141418');
 });

@@ -136,7 +136,7 @@ class DailyWallpaperWorker(
                 artist = record.optString("artist_title", "Unknown Artist").ifBlank { "Unknown Artist" },
                 date = record.optString("date_display", ""),
                 imageUrl = "$iiifBase/$imageId/full/1686,/0/default.jpg",
-                dominantColor = "#18181D"
+                dominantColor = WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR
               )
             )
           }

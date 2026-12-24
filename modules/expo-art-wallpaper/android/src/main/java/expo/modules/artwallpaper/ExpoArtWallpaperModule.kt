@@ -32,8 +32,8 @@ class ExpoArtWallpaperModule : Module() {
 
       val imageUrl = (options["imageUrl"] as? String)?.takeIf { it.isNotBlank() }
         ?: throw IllegalArgumentException("imageUrl is required.")
-      val target = DisplayTarget.fromWireValue(options["target"] as? String).wireValue
-      val framing = FramingStyle.fromWireValue(options["framing"] as? String).wireValue
+      val target = DisplayTarget.fromWireValue(options["target"] as? String)
+      val framing = FramingStyle.fromWireValue(options["framing"] as? String)
       val showCaption = (options["showCaption"] as? Boolean) ?: false
       val title = (options["title"] as? String) ?: ""
       val artist = (options["artist"] as? String) ?: ""
@@ -96,11 +96,11 @@ class ExpoArtWallpaperModule : Module() {
       val enabled = (configMap["enabled"] as? Boolean) ?: true
       val hour = ((configMap["hour"] as? Number)?.toInt() ?: 7).coerceIn(0, 23)
       val minute = ((configMap["minute"] as? Number)?.toInt() ?: 0).coerceIn(0, 59)
-      val target = DisplayTarget.fromWireValue(configMap["target"] as? String).wireValue
-      val framing = FramingStyle.fromWireValue(configMap["framing"] as? String).wireValue
+      val target = DisplayTarget.fromWireValue(configMap["target"] as? String)
+      val framing = FramingStyle.fromWireValue(configMap["framing"] as? String)
       val showCaption = (configMap["showCaption"] as? Boolean) ?: false
       val collection =
-        (configMap["collection"] as? String)?.takeIf { it.isNotBlank() }
+        (configMap["collection"] as? String)?.trim()?.takeIf { it.isNotBlank() }
           ?: WallpaperContract.DEFAULT_COLLECTION
       val fallbackQuery =
         if (collection == WallpaperContract.FAVORITES_COLLECTION) {

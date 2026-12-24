@@ -7,10 +7,10 @@ import android.os.Build
 
 internal object WallpaperApplier {
 
-  fun applyBitmap(context: Context, bitmap: Bitmap, target: String) {
+  fun applyBitmap(context: Context, bitmap: Bitmap, target: DisplayTarget) {
     val manager = WallpaperManager.getInstance(context.applicationContext)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-      val flags = when (DisplayTarget.fromWireValue(target)) {
+      val flags = when (target) {
         DisplayTarget.HOME -> WallpaperManager.FLAG_SYSTEM
         DisplayTarget.LOCK -> WallpaperManager.FLAG_LOCK
         DisplayTarget.BOTH -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK

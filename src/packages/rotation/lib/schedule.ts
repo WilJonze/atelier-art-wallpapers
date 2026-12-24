@@ -1,3 +1,4 @@
+import { getDisplayTargetSpec } from '../../wallpaper/specs';
 import type { DailyScheduleConfig } from './types';
 
 export function computeNextRunDate(
@@ -35,11 +36,6 @@ export function formatCountdown(targetDate: Date, now: Date = new Date()): strin
 
 export function describeSchedule(config: DailyScheduleConfig): string {
   if (!config.enabled) return 'Daily auto-change paused';
-  const screenLabel =
-    config.target === 'both'
-      ? 'Home & Lock'
-      : config.target === 'lock'
-        ? 'Lock Screen'
-        : 'Home Screen';
+  const screenLabel = getDisplayTargetSpec(config.target).label;
   return `Daily at ${formatTime12Hour(config.hour, config.minute)} · ${screenLabel}`;
 }

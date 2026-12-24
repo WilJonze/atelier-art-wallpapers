@@ -11,7 +11,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
-import android.util.DisplayMetrics
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -24,7 +23,7 @@ import kotlin.math.roundToInt
 
 internal data class WallpaperRenderRequest(
   val imageUrl: String,
-  val framing: String = FramingStyle.DEFAULT.wireValue,
+  val framing: FramingStyle = FramingStyle.DEFAULT,
   val showCaption: Boolean = false,
   val title: String = "",
   val artist: String = "",
@@ -59,7 +58,7 @@ internal object WallpaperRenderer {
       val output = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
       val canvas = Canvas(output)
 
-      when (FramingStyle.fromWireValue(request.framing)) {
+      when (request.framing) {
         FramingStyle.MATTE -> drawMatteComposition(canvas, source, targetW, targetH, request.matteColor)
         FramingStyle.BLUR -> drawBlurComposition(canvas, source, targetW, targetH)
         FramingStyle.COVER -> drawCoverComposition(canvas, source, targetW, targetH)

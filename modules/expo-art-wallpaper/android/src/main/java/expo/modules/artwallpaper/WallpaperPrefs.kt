@@ -18,8 +18,8 @@ internal data class StoredScheduleConfig(
   val enabled: Boolean,
   val hour: Int,
   val minute: Int,
-  val target: String,
-  val framing: String,
+  val target: DisplayTarget,
+  val framing: FramingStyle,
   val showCaption: Boolean,
   val collection: String,
   val fallbackQuery: String,
@@ -35,8 +35,8 @@ internal class WallpaperPrefs(context: Context) {
       .putBoolean(KEY_ENABLED, config.enabled)
       .putInt(KEY_HOUR, config.hour)
       .putInt(KEY_MINUTE, config.minute)
-      .putString(KEY_TARGET, DisplayTarget.fromWireValue(config.target).wireValue)
-      .putString(KEY_FRAMING, FramingStyle.fromWireValue(config.framing).wireValue)
+      .putString(KEY_TARGET, config.target.wireValue)
+      .putString(KEY_FRAMING, config.framing.wireValue)
       .putBoolean(KEY_SHOW_CAPTION, config.showCaption)
       .putString(KEY_COLLECTION, config.collection)
       .putString(KEY_FALLBACK_QUERY, config.fallbackQuery)
@@ -47,14 +47,18 @@ internal class WallpaperPrefs(context: Context) {
   fun getScheduleConfig(): StoredScheduleConfig {
     val collection =
       prefs.getString(KEY_COLLECTION, WallpaperContract.DEFAULT_COLLECTION)
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
         ?: WallpaperContract.DEFAULT_COLLECTION
-    val defaultFallbackQuery =
+    val fallbackQuery =
       if (collection == WallpaperContract.FAVORITES_COLLECTION) {
         ""
       } else {
-        WallpaperContract.DEFAULT_FALLBACK_QUERY
+        prefs.getString(KEY_FALLBACK_QUERY, null)
+          ?.trim()
+          ?.takeIf { it.isNotBlank() }
+          ?: WallpaperContract.DEFAULT_FALLBACK_QUERY
       }
-    val fallbackQuery = prefs.getString(KEY_FALLBACK_QUERY, null) ?: defaultFallbackQuery
 
     return StoredScheduleConfig(
       enabled = prefs.getBoolean(KEY_ENABLED, false),
@@ -62,10 +66,10 @@ internal class WallpaperPrefs(context: Context) {
       minute = prefs.getInt(KEY_MINUTE, 0),
       target = DisplayTarget.fromWireValue(
         prefs.getString(KEY_TARGET, DisplayTarget.DEFAULT.wireValue)
-      ).wireValue,
+      ),
       framing = FramingStyle.fromWireValue(
         prefs.getString(KEY_FRAMING, FramingStyle.DEFAULT.wireValue)
-      ).wireValue,
+      ),
       showCaption = prefs.getBoolean(KEY_SHOW_CAPTION, false),
       collection = collection,
       fallbackQuery = fallbackQuery,
@@ -93,7 +97,8 @@ internal class WallpaperPrefs(context: Context) {
               artist = obj.optString("artist", "Unknown Artist"),
               date = obj.optString("date", ""),
               imageUrl = imageUrl,
-              dominantColor = obj.optString("dominantColor", "#18181D")
+              dominantColor = obj.optString("dominantColor", "")
+                .ifBlank { WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR }
             )
           )
         }
