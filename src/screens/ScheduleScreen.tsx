@@ -17,10 +17,9 @@ import {
   computeNextRunDate,
   formatCountdown,
   formatTime12Hour,
-  type FramingMode,
   type RotationCollectionId,
-  type WallpaperTarget,
 } from '../packages/rotation/schedule';
+import { DISPLAY_TARGETS, FRAMING_STYLES } from '../packages/wallpaper/specs';
 import { colors, radii, spacing } from '../theme/tokens';
 
 const TIME_PRESETS = [
@@ -30,18 +29,6 @@ const TIME_PRESETS = [
   { label: '12:00 PM', hour: 12, minute: 0 },
   { label: '6:00 PM', hour: 18, minute: 0 },
   { label: '9:00 PM', hour: 21, minute: 0 },
-];
-
-const TARGET_OPTIONS: Array<{ id: WallpaperTarget; label: string; desc: string }> = [
-  { id: 'both', label: 'Home & Lock', desc: 'Refresh both screens daily' },
-  { id: 'lock', label: 'Lock Screen', desc: 'Keep home screen untouched' },
-  { id: 'home', label: 'Home Screen', desc: 'Keep lock screen untouched' },
-];
-
-const FRAMING_OPTIONS: Array<{ id: FramingMode; label: string; desc: string }> = [
-  { id: 'cover', label: 'Full Bleed', desc: 'Edge-to-edge smart center crop' },
-  { id: 'matte', label: 'Museum Matte', desc: 'Uncropped artwork in archival gallery border' },
-  { id: 'blur', label: 'Ambient Blur', desc: 'Full painting over a soft blurred backdrop' },
 ];
 
 export function ScheduleScreen() {
@@ -206,21 +193,21 @@ export function ScheduleScreen() {
         </View>
       </View>
 
-      {/* Target Screen */}
+      {/* Display Target */}
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>TARGET SCREEN</Text>
+        <Text style={styles.sectionLabel}>DISPLAY TARGET</Text>
         <View style={styles.optionList}>
-          {TARGET_OPTIONS.map((opt) => {
-            const active = schedule.target === opt.id;
+          {DISPLAY_TARGETS.map((targetSpec) => {
+            const active = schedule.target === targetSpec.id;
             return (
               <Pressable
-                key={opt.id}
-                onPress={() => updateSchedule({ target: opt.id })}
+                key={targetSpec.id}
+                onPress={() => updateSchedule({ target: targetSpec.id })}
                 style={[styles.optionRow, active && styles.optionRowActive]}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.optionTitle}>{opt.label}</Text>
-                  <Text style={styles.optionDesc}>{opt.desc}</Text>
+                  <Text style={styles.optionTitle}>{targetSpec.label}</Text>
+                  <Text style={styles.optionDesc}>{targetSpec.description}</Text>
                 </View>
                 <Ionicons
                   name={active ? 'radio-button-on' : 'radio-button-off'}
@@ -233,21 +220,21 @@ export function ScheduleScreen() {
         </View>
       </View>
 
-      {/* Default Framing */}
+      {/* Default Framing Style */}
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>DEFAULT FRAMING</Text>
+        <Text style={styles.sectionLabel}>DEFAULT FRAMING STYLE</Text>
         <View style={styles.optionList}>
-          {FRAMING_OPTIONS.map((opt) => {
-            const active = schedule.framing === opt.id;
+          {FRAMING_STYLES.map((styleSpec) => {
+            const active = schedule.framing === styleSpec.id;
             return (
               <Pressable
-                key={opt.id}
-                onPress={() => updateSchedule({ framing: opt.id })}
+                key={styleSpec.id}
+                onPress={() => updateSchedule({ framing: styleSpec.id })}
                 style={[styles.optionRow, active && styles.optionRowActive]}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.optionTitle}>{opt.label}</Text>
-                  <Text style={styles.optionDesc}>{opt.desc}</Text>
+                  <Text style={styles.optionTitle}>{styleSpec.label}</Text>
+                  <Text style={styles.optionDesc}>{styleSpec.description}</Text>
                 </View>
                 <Ionicons
                   name={active ? 'radio-button-on' : 'radio-button-off'}

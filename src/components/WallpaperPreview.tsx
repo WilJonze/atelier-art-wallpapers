@@ -3,7 +3,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
 import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import type { Artwork } from '../packages/catalog';
-import type { FramingMode } from '../packages/rotation/schedule';
+import {
+  darkenMatteHex,
+  MATTE_COMPOSITION_SPEC,
+  type FramingMode,
+} from '../packages/wallpaper/specs';
 import { colors } from '../theme/tokens';
 
 interface WallpaperPreviewProps {
@@ -15,21 +19,6 @@ interface WallpaperPreviewProps {
   compact?: boolean;
 }
 
-function darkenHex(hex: string, ratio: number = 0.72): string {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return '#141418';
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  if ([r, g, b].some(Number.isNaN)) return '#141418';
-
-  const mix = (c: number, target: number) =>
-    Math.round(c * (1 - ratio) + target * ratio)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${mix(r, 14)}${mix(g, 14)}${mix(b, 18)}`;
-}
-
 export function WallpaperPreview({
   artwork,
   framing,
@@ -39,7 +28,7 @@ export function WallpaperPreview({
   compact = false,
 }: WallpaperPreviewProps) {
   const matteBg = useMemo(
-    () => darkenHex(artwork.dominantColor, 0.72),
+    () => darkenMatteHex(artwork.dominantColor),
     [artwork.dominantColor]
   );
 
@@ -192,7 +181,7 @@ const styles = StyleSheet.create({
     maxWidth: '94%',
     maxHeight: '86%',
     padding: 10,
-    backgroundColor: colors.matteLight,
+    backgroundColor: MATTE_COMPOSITION_SPEC.borderColor,
     borderRadius: 4,
     shadowColor: '#000',
     shadowOpacity: 0.5,

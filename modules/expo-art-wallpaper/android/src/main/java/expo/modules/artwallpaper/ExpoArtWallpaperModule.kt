@@ -32,13 +32,15 @@ class ExpoArtWallpaperModule : Module() {
 
       val imageUrl = (options["imageUrl"] as? String)?.takeIf { it.isNotBlank() }
         ?: throw IllegalArgumentException("imageUrl is required.")
-      val target = (options["target"] as? String) ?: "both"
-      val framing = (options["framing"] as? String) ?: "cover"
+      val target = DisplayTarget.fromWireValue(options["target"] as? String)
+      val framing = FramingStyle.fromWireValue(options["framing"] as? String)
       val showCaption = (options["showCaption"] as? Boolean) ?: false
       val title = (options["title"] as? String) ?: ""
       val artist = (options["artist"] as? String) ?: ""
       val date = (options["date"] as? String) ?: ""
-      val matteColor = (options["matteColor"] as? String) ?: "#16161B"
+      val matteColor =
+        (options["matteColor"] as? String)?.takeIf { it.isNotBlank() }
+          ?: WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR
       val artworkId = (options["artworkId"] as? String) ?: ""
 
       withContext(Dispatchers.IO) {
@@ -94,10 +96,19 @@ class ExpoArtWallpaperModule : Module() {
       val enabled = (configMap["enabled"] as? Boolean) ?: true
       val hour = ((configMap["hour"] as? Number)?.toInt() ?: 7).coerceIn(0, 23)
       val minute = ((configMap["minute"] as? Number)?.toInt() ?: 0).coerceIn(0, 59)
-      val target = (configMap["target"] as? String) ?: "both"
-      val framing = (configMap["framing"] as? String) ?: "cover"
+      val target = DisplayTarget.fromWireValue(configMap["target"] as? String)
+      val framing = FramingStyle.fromWireValue(configMap["framing"] as? String)
       val showCaption = (configMap["showCaption"] as? Boolean) ?: false
-      val collection = (configMap["collection"] as? String) ?: "masterpieces"
+      val collection =
+        (configMap["collection"] as? String)?.trim()?.takeIf { it.isNotBlank() }
+          ?: WallpaperContract.DEFAULT_COLLECTION
+      val fallbackQuery =
+        if (collection == WallpaperContract.FAVORITES_COLLECTION) {
+          ""
+        } else {
+          (configMap["fallbackQuery"] as? String)?.trim()?.takeIf { it.isNotBlank() }
+            ?: WallpaperContract.DEFAULT_FALLBACK_QUERY
+        }
       val wifiOnly = (configMap["wifiOnly"] as? Boolean) ?: false
 
       val config = StoredScheduleConfig(
@@ -108,6 +119,7 @@ class ExpoArtWallpaperModule : Module() {
         framing = framing,
         showCaption = showCaption,
         collection = collection,
+        fallbackQuery = fallbackQuery,
         wifiOnly = wifiOnly
       )
 
@@ -138,18 +150,6 @@ class ExpoArtWallpaperModule : Module() {
           )
         }
 
-        buildStatusMap(prefs)
-      }
-    }
-
-    AsyncFunction("cancelDailyRotationAsync") Coroutine {
-      val context = appContext.reactContext
-        ?: throw IllegalStateException("Android application context is unavailable.")
-      withContext(Dispatchers.IO) {
-        val prefs = WallpaperPrefs(context)
-        val current = prefs.getScheduleConfig()
-        prefs.saveScheduleConfig(current.copy(enabled = false))
-        WorkManager.getInstance(context).cancelUniqueWork(DailyWallpaperWorker.WORK_NAME)
         buildStatusMap(prefs)
       }
     }

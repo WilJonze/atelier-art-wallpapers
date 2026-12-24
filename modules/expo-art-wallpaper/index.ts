@@ -27,6 +27,7 @@ export interface NativeScheduleConfig {
   framing: string;
   showCaption: boolean;
   collection: string;
+  fallbackQuery: string;
   wifiOnly: boolean;
 }
 

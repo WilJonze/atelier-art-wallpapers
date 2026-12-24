@@ -1,3 +1,5 @@
+import { MATTE_COMPOSITION_SPEC } from '../packages/wallpaper/specs';
+
 export const colors = {
   bg: '#0B0B0E',
   surface: '#141419',
@@ -15,8 +17,8 @@ export const colors = {
   successSoft: 'rgba(108, 196, 150, 0.14)',
   danger: '#E07575',
   dangerSoft: 'rgba(224, 117, 117, 0.14)',
-  matteLight: '#EFEAE0',
-  matteDark: '#16161B',
+  matteLight: MATTE_COMPOSITION_SPEC.borderColor,
+  matteDark: MATTE_COMPOSITION_SPEC.defaultMatteSourceColor,
 };
 
 export const spacing = {

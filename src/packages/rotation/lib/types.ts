@@ -1,10 +1,9 @@
 import type { Artwork, CuratedCollectionId } from '../../catalog';
+import type { FramingMode, WallpaperTarget } from '../../wallpaper/specs';
+
+export type { FramingMode, WallpaperTarget };
 
 export type RotationCollectionId = CuratedCollectionId | 'favorites';
-
-export type WallpaperTarget = 'both' | 'home' | 'lock';
-
-export type FramingMode = 'cover' | 'matte' | 'blur';
 
 export interface DailyScheduleConfig {
   enabled: boolean;

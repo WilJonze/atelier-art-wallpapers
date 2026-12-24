@@ -1,4 +1,5 @@
 import type { Artwork } from '../../catalog';
+import { isFramingMode, isWallpaperTarget } from '../../wallpaper/specs';
 import {
   DEFAULT_SCHEDULE_CONFIG,
   type AppliedWallpaperRecord,
@@ -77,9 +78,16 @@ export function createPersistence(kv: KeyValueStore): RotationPersistence {
       try {
         const raw = await kv.getItem(STORAGE_KEYS.SCHEDULE);
         if (!raw) return { ...DEFAULT_SCHEDULE_CONFIG };
+        const parsed = JSON.parse(raw) as Partial<DailyScheduleConfig>;
         return {
           ...DEFAULT_SCHEDULE_CONFIG,
-          ...(JSON.parse(raw) as Partial<DailyScheduleConfig>),
+          ...parsed,
+          target: isWallpaperTarget(parsed.target)
+            ? parsed.target
+            : DEFAULT_SCHEDULE_CONFIG.target,
+          framing: isFramingMode(parsed.framing)
+            ? parsed.framing
+            : DEFAULT_SCHEDULE_CONFIG.framing,
         };
       } catch {
         return { ...DEFAULT_SCHEDULE_CONFIG };

@@ -34,6 +34,14 @@ test('formatTime12Hour and describeSchedule produce readable labels', () => {
     'Daily at 7:00 AM · Home & Lock'
   );
   assert.equal(
+    describeSchedule({ ...DEFAULT_SCHEDULE_CONFIG, target: 'lock', hour: 9, minute: 15 }),
+    'Daily at 9:15 AM · Lock Screen'
+  );
+  assert.equal(
+    describeSchedule({ ...DEFAULT_SCHEDULE_CONFIG, target: 'home', hour: 20, minute: 0 }),
+    'Daily at 8:00 PM · Home Screen'
+  );
+  assert.equal(
     describeSchedule({ ...DEFAULT_SCHEDULE_CONFIG, enabled: false }),
     'Daily auto-change paused'
   );

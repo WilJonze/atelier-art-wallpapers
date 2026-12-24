@@ -16,8 +16,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WallpaperPreview } from '../components/WallpaperPreview';
 import { useAtelier } from '../context/AtelierContext';
 import type { Artwork } from '../packages/catalog';
-import type { FramingMode, WallpaperTarget } from '../packages/rotation/schedule';
 import { saveArtworkToDevice } from '../packages/wallpaper';
+import {
+  DISPLAY_TARGETS,
+  FRAMING_STYLES,
+  type FramingMode,
+  type WallpaperTarget,
+} from '../packages/wallpaper/specs';
 import { colors, radii, spacing } from '../theme/tokens';
 
 export interface WallpaperStudioScreenProps {
@@ -26,21 +31,11 @@ export interface WallpaperStudioScreenProps {
   onReturnHome: () => void;
 }
 
-const FRAMING_OPTIONS: Array<{
-  id: FramingMode;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}> = [
-  { id: 'cover', label: 'Fill', icon: 'scan-outline' },
-  { id: 'matte', label: 'Matte', icon: 'easel-outline' },
-  { id: 'blur', label: 'Ambient', icon: 'sparkles-outline' },
-];
-
-const TARGET_OPTIONS: Array<{ id: WallpaperTarget; label: string }> = [
-  { id: 'both', label: 'Both' },
-  { id: 'lock', label: 'Lock' },
-  { id: 'home', label: 'Home' },
-];
+const FRAMING_ICONS: Record<FramingMode, keyof typeof Ionicons.glyphMap> = {
+  cover: 'scan-outline',
+  matte: 'easel-outline',
+  blur: 'sparkles-outline',
+};
 
 export function WallpaperStudioScreen({
   artworkId,
@@ -271,21 +266,21 @@ export function WallpaperStudioScreen({
         <View style={styles.controlSection}>
           <Text style={styles.sectionLabel}>FRAMING STYLE</Text>
           <View style={styles.segmentedRow}>
-            {FRAMING_OPTIONS.map((opt) => {
-              const active = framing === opt.id;
+            {FRAMING_STYLES.map((styleSpec) => {
+              const active = framing === styleSpec.id;
               return (
                 <Pressable
-                  key={opt.id}
-                  onPress={() => handleSelectFraming(opt.id)}
+                  key={styleSpec.id}
+                  onPress={() => handleSelectFraming(styleSpec.id)}
                   style={[styles.segmentBtn, active && styles.segmentBtnActive]}
                 >
                   <Ionicons
-                    name={opt.icon}
+                    name={FRAMING_ICONS[styleSpec.id]}
                     size={16}
                     color={active ? colors.accentText : colors.textSecondary}
                   />
                   <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>
-                    {opt.label}
+                    {styleSpec.shortLabel}
                   </Text>
                 </Pressable>
               );
@@ -298,16 +293,16 @@ export function WallpaperStudioScreen({
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionLabel}>DISPLAY TARGET</Text>
             <View style={styles.chipRow}>
-              {TARGET_OPTIONS.map((opt) => {
-                const active = target === opt.id;
+              {DISPLAY_TARGETS.map((targetSpec) => {
+                const active = target === targetSpec.id;
                 return (
                   <Pressable
-                    key={opt.id}
-                    onPress={() => handleSelectTarget(opt.id)}
+                    key={targetSpec.id}
+                    onPress={() => handleSelectTarget(targetSpec.id)}
                     style={[styles.smallChip, active && styles.smallChipActive]}
                   >
                     <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
-                      {opt.label}
+                      {targetSpec.shortLabel}
                     </Text>
                   </Pressable>
                 );
