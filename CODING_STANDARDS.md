@@ -10,7 +10,8 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 ## Deep Modules & Seams
 
 - Business logic lives in deep modules under [`src/packages/`](./src/packages/README.md).
-- Keep public interfaces small: define public interfaces and factories directly in focused root entry points (`catalog.ts`, `engine.ts`, `controller.ts`, `schedule.ts`, `specs.ts`), keep `index.ts` limited to app-wired defaults, and hide implementation in `lib/`.
+- Keep public interfaces small: define public interfaces and factories directly in focused root entry points (`catalog.ts`, `engine.ts`, `controller.ts`, `schedule.ts`, `specs.ts`), keep `index.ts` limited to app-wired defaults, hide implementation in `lib/`, and avoid exporting helpers that have no production caller.
+- When consolidating duplicated labels, wire values, or visual tokens into a shared spec, grep across `src/packages/`, `src/screens/`, `src/components/`, and `modules/` (not only UI screens) so hidden duplicates do not survive.
 - Do not introduce a port or adapter unless at least two real adapters exist (typically production + test).
 - Screens and UI modules render state and forward user intent; they do not own **Rotation Queue** selection, museum query assembly, or storage serialization.
 - Treat an error as caller cancellation only when the caller's `AbortSignal` is aborted (normalizing teardown errors to `AbortError`); let un-aborted per-archive aborts or timeouts degrade to archive-level errors so healthy **Museum Archives** still succeed.
@@ -28,6 +29,7 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 
 - Verify Expo SDK APIs against installed package types or `npx @expo/agent-cli docs:search` instead of assuming older SDK APIs.
 - Project explicit wire payloads at native bridge seams rather than forwarding wider domain objects.
+- Keep cross-language wire values, bridge methods, and shared visual tokens in paired single-source contracts (`src/packages/wallpaper/specs.ts` and `WallpaperContract.kt`), use typed enums internally inside Kotlin rather than raw strings, and guard TS ↔ Kotlin parity with exact bidirectional contract tests (enum sets, registered bridge methods, and payload keys) instead of loose substring checks.
 - Keep `modules/expo-art-wallpaper` gracefully optional on Web and Expo Go (`requireOptionalNativeModule`); Preview Mode must never throw when the native module is absent.
 - Do not add a second `SafeAreaProvider` in `src/app/_layout.tsx` (Expo Router already supplies one), and keep `unstable_settings.anchor` configured when root stacks present modal routes.
 - Route screens addressed by ID must retain the active resolved **Artwork** while mounted so in-screen mutations (such as un-favoriting a persisted Favorite) never drop the user into an unavailable state.

@@ -74,7 +74,7 @@ Wide canvases shouldn't lose half their composition on a tall phone display. Ate
 <table>
   <tr>
     <td align="center" width="33.3%">
-      <img src="./docs/screenshots/framing-cover.png" alt="Full Bleed Framing Mode" width="220" />
+      <img src="./docs/screenshots/framing-cover.png" alt="Fill Framing Style" width="220" />
     </td>
     <td align="center" width="33.3%">
       <img src="./docs/screenshots/framing-matte.png" alt="Museum Matte Framing Mode" width="220" />
@@ -85,7 +85,7 @@ Wide canvases shouldn't lose half their composition on a tall phone display. Ate
   </tr>
   <tr>
     <td align="center">
-      <strong>Full Bleed (<code>cover</code>)</strong><br />
+      <strong>Fill (<code>cover</code>)</strong><br />
       <sub>Crisp edge-to-edge center crop tailored to your exact display metrics.</sub>
     </td>
     <td align="center">
