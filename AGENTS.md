@@ -4,7 +4,7 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo SDK, Expo Services, or React Native API:
 
-1. Run `npx @expo/agent-cli docs:search <query>`.
+1. Run `npx -y @expo/agent-cli docs:search <query>` (use `-y` in non-interactive shells so `npx` does not pause on install confirmation).
 2. If the CLI can't find docs for this SDK, use the major version of `expo` in `package.json` to fetch `https://docs.expo.dev/versions/v<major>.0.0/`.
 3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
 
@@ -29,6 +29,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library, run `npx @expo/agent-cli status` to learn whether the app is compatible with Expo Go or needs a development build.
 - Install packages with `npx @expo/agent-cli install <package>`, never with npm, yarn, pnpm, or bun add. It resolves SDK-compatible versions.
 - Before you declare a task done, run `npm run check` (`typecheck`, `lint:boundaries`, `lint:deprecated`, and `test`).
+- Whenever you delete or rename a file, grep the repository (including `README.md`, `AGENTS.md`, `src/packages/README.md`, and config files) to remove stale references before committing.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies.
 
 ## Architecture

@@ -20,10 +20,13 @@ Concise repository standards enforced alongside `npm run check` during `/code-re
 - Assertions verify observable outcomes against independent literals or fixtures, never recomputed formulas.
 - Every bug fix includes a regression test that fails before the fix and passes after it.
 - Test overlapping mutations and startup-hydration races explicitly on any stateful module with async I/O.
+- Keep test fakes isolated per seam: do not silently mirror state across seams (such as auto-caching fetched results in a fake catalog) when verifying a specific fallback lookup branch.
 
 ## Expo & Native Android
 
 - Verify Expo SDK APIs against installed package types or `npx @expo/agent-cli docs:search` instead of assuming older SDK APIs.
 - Project explicit wire payloads at native bridge seams rather than forwarding wider domain objects.
 - Keep `modules/expo-art-wallpaper` gracefully optional on Web and Expo Go (`requireOptionalNativeModule`); Preview Mode must never throw when the native module is absent.
+- Do not add a second `SafeAreaProvider` in `src/app/_layout.tsx` (Expo Router already supplies one), and keep `unstable_settings.anchor` configured when root stacks present modal routes.
+- Route screens addressed by ID must retain the active resolved **Artwork** while mounted so in-screen mutations (such as un-favoriting a persisted Favorite) never drop the user into an unavailable state.
 - Never hardcode or commit secrets, tokens, or unverified third-party image URLs.

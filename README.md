@@ -210,9 +210,11 @@ This repository follows the engineering workflow and deep-module structure from 
 ## Verification Commands
 
 ```bash
-npm run check          # typecheck + dependency-cruiser boundary lint + unit tests
+npm run check          # typecheck + boundary lint + deprecated API check + unit tests
 npm run typecheck
 npm run lint:boundaries
+npm run lint:deprecated
 npm test
 npx expo export --platform web
+npx expo export --platform android
 ```
