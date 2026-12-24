@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Artwork } from '../packages/catalog';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -11,6 +11,8 @@ interface ArtworkCardProps {
   onPress: () => void;
   onToggleFavorite: () => void;
 }
+
+type CardImageStage = 'thumb' | 'high' | 'failed';
 
 function sourceBadge(source: Artwork['source']): string {
   if (source === 'aic') return 'AIC';
@@ -24,18 +26,53 @@ export function ArtworkCard({
   onPress,
   onToggleFavorite,
 }: ArtworkCardProps) {
+  const artworkKey = `${artwork.id}|${artwork.thumbnailUrl}|${artwork.imageUrl}`;
+  const [stageState, setStageState] = useState<{ key: string; stage: CardImageStage }>({
+    key: artworkKey,
+    stage: 'thumb',
+  });
+  const imageStage: CardImageStage =
+    stageState.key === artworkKey ? stageState.stage : 'thumb';
+
+  const activeUri = imageStage === 'high' ? artwork.imageUrl : artwork.thumbnailUrl;
+
+  const handleImageError = () => {
+    setStageState((prev) => {
+      const current = prev.key === artworkKey ? prev.stage : 'thumb';
+      const next: CardImageStage =
+        current === 'thumb' &&
+        Boolean(artwork.imageUrl) &&
+        artwork.imageUrl !== artwork.thumbnailUrl
+          ? 'high'
+          : 'failed';
+      return { key: artworkKey, stage: next };
+    });
+  };
+
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={[styles.imageWrap, { backgroundColor: artwork.dominantColor }]}>
-        <Image
-          source={{ uri: artwork.thumbnailUrl }}
-          style={styles.image}
-          contentFit="cover"
-          transition={260}
-        />
+        {imageStage === 'failed' ? (
+          <View style={styles.imageFallback}>
+            <Ionicons name="image-outline" size={26} color="rgba(244, 239, 230, 0.55)" />
+            <Text style={styles.imageFallbackText} numberOfLines={2}>
+              {artwork.title}
+            </Text>
+          </View>
+        ) : (
+          <Image
+            key={`${artwork.id}:${imageStage}`}
+            source={{ uri: activeUri }}
+            recyclingKey={artwork.id}
+            style={styles.image}
+            contentFit="cover"
+            transition={220}
+            onError={handleImageError}
+          />
+        )}
         <View style={styles.topRow}>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{sourceBadge(artwork.source)}</Text>
@@ -47,6 +84,7 @@ export function ArtworkCard({
             }}
             hitSlop={10}
             style={styles.heartBtn}
+            accessibilityLabel={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
           >
             <Ionicons
               name={isFavorite ? 'heart' : 'heart-outline'}
@@ -93,6 +131,20 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  imageFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    gap: 8,
+    backgroundColor: 'rgba(11, 11, 14, 0.35)',
+  },
+  imageFallbackText: {
+    color: 'rgba(244, 239, 230, 0.72)',
+    fontSize: 11.5,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   topRow: {
     position: 'absolute',

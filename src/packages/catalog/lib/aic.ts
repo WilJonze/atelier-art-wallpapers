@@ -81,6 +81,10 @@ function normalizeAicArtwork(
   const height = item.thumbnail?.height;
   const aspectRatio =
     width && height && height > 0 ? Number((width / height).toFixed(2)) : undefined;
+  const preferredWidth =
+    typeof width === 'number' && Number.isFinite(width) && width > 0 && width < 1686
+      ? 843
+      : 1686;
 
   const dominantColor =
     item.color && typeof item.color.h === 'number'
@@ -104,12 +108,22 @@ function normalizeAicArtwork(
     department: item.department_title?.trim() || undefined,
     style: item.style_title?.trim() || undefined,
     description: stripHtml(item.short_description) || stripHtml(item.description),
-    imageUrl: `${iiifBase}/${item.image_id}/full/1686,/0/default.jpg`,
+    imageUrl: `${iiifBase}/${item.image_id}/full/${preferredWidth},/0/default.jpg`,
     thumbnailUrl: `${iiifBase}/${item.image_id}/full/843,/0/default.jpg`,
     museumUrl: `https://www.artic.edu/artworks/${item.id}`,
     dominantColor,
     aspectRatio,
   };
+}
+
+function isBrowserDomRuntime(): boolean {
+  if (typeof globalThis === 'undefined') return false;
+  const candidate = globalThis as { window?: unknown; document?: unknown };
+  return (
+    typeof candidate.window !== 'undefined' &&
+    typeof candidate.document === 'object' &&
+    candidate.document !== null
+  );
 }
 
 export async function searchAicArchive(
@@ -147,11 +161,17 @@ export async function searchAicArchive(
     page: String(page),
   });
 
+  const isBrowser = isBrowserDomRuntime();
+  const headers: Record<string, string> = isBrowser
+    ? { Accept: 'application/json' }
+    : {
+        Accept: 'application/json',
+        'AIC-User-Agent': 'AtelierArtWallpapers/1.0 (mobile-app)',
+      };
+
   const response = await fetchFn(`${AIC_BASE}/search?${params.toString()}`, {
-    headers: {
-      Accept: 'application/json',
-      'AIC-User-Agent': 'AtelierArtWallpapers/1.0 (mobile-app)',
-    },
+    headers,
+    ...(isBrowser ? { referrerPolicy: 'no-referrer' as const } : {}),
     signal: options.signal,
   });
   throwIfAborted(options.signal);

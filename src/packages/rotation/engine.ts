@@ -116,7 +116,7 @@ export function createRotationEngine(deps: RotationEngineDeps): RotationEngine {
   let snapshot: RotationSnapshot = {
     ready: false,
     nativeSupported,
-    todayArtwork: initialHighlights[0],
+    todayArtwork: pickDailyArtwork(initialHighlights, [], now()) ?? initialHighlights[0],
     dailyPool: initialHighlights,
     favorites: [],
     history: [],

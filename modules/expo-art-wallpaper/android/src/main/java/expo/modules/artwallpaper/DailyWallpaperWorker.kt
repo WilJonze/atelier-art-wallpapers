@@ -104,7 +104,7 @@ class DailyWallpaperWorker(
       val urlStr =
         "https://api.artic.edu/api/v1/artworks/search?q=$query" +
           "&query%5Bterm%5D%5Bis_public_domain%5D=true" +
-          "&fields=id,title,artist_title,date_display,image_id" +
+          "&fields=id,title,artist_title,date_display,image_id,thumbnail" +
           "&limit=15&page=$page"
 
       val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -129,13 +129,15 @@ class DailyWallpaperWorker(
             val imageId = record.optString("image_id", "")
             if (imageId.isBlank() || imageId == "null") continue
             val id = "aic-${record.optInt("id", i)}"
+            val thumbWidth = record.optJSONObject("thumbnail")?.optInt("width", 0) ?: 0
+            val preferredWidth = if (thumbWidth in 1 until 1686) "843," else "1686,"
             add(
               QueuedArtwork(
                 id = id,
                 title = record.optString("title", "Untitled"),
                 artist = record.optString("artist_title", "Unknown Artist").ifBlank { "Unknown Artist" },
                 date = record.optString("date_display", ""),
-                imageUrl = "$iiifBase/$imageId/full/1686,/0/default.jpg",
+                imageUrl = "$iiifBase/$imageId/full/$preferredWidth/0/default.jpg",
                 dominantColor = WallpaperContract.DEFAULT_MATTE_SOURCE_COLOR
               )
             )

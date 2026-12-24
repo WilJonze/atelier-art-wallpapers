@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -23,6 +23,10 @@ interface CollectionScreenProps {
 
 type Segment = 'favorites' | 'history';
 
+type FavoritesGridEntry =
+  | { kind: 'artwork'; artwork: Artwork }
+  | { kind: 'spacer'; id: string };
+
 function formatAppliedDate(iso: string): string {
   try {
     const d = new Date(iso);
@@ -35,6 +39,52 @@ function formatAppliedDate(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+function HistoryThumb({ artwork }: { artwork: Artwork }) {
+  const artworkKey = `${artwork.id}|${artwork.thumbnailUrl}|${artwork.imageUrl}`;
+  const [stageState, setStageState] = useState<{
+    key: string;
+    stage: 'thumb' | 'high' | 'failed';
+  }>({ key: artworkKey, stage: 'thumb' });
+  const stage = stageState.key === artworkKey ? stageState.stage : 'thumb';
+
+  if (stage === 'failed') {
+    return (
+      <View
+        style={[
+          styles.historyThumb,
+          styles.historyThumbFallback,
+          { backgroundColor: artwork.dominantColor },
+        ]}
+      >
+        <Ionicons name="image-outline" size={18} color="rgba(244, 239, 230, 0.65)" />
+      </View>
+    );
+  }
+
+  return (
+    <Image
+      key={`${artwork.id}:${stage}`}
+      source={{ uri: stage === 'high' ? artwork.imageUrl : artwork.thumbnailUrl }}
+      recyclingKey={artwork.id}
+      style={styles.historyThumb}
+      contentFit="cover"
+      transition={200}
+      onError={() => {
+        setStageState((prev) => {
+          const current = prev.key === artworkKey ? prev.stage : 'thumb';
+          const next =
+            current === 'thumb' &&
+            Boolean(artwork.imageUrl) &&
+            artwork.imageUrl !== artwork.thumbnailUrl
+              ? 'high'
+              : 'failed';
+          return { key: artworkKey, stage: next };
+        });
+      }}
+    />
+  );
 }
 
 export function CollectionScreen({ onSelectArtwork }: CollectionScreenProps) {
@@ -51,17 +101,23 @@ export function CollectionScreen({ onSelectArtwork }: CollectionScreenProps) {
   const [segment, setSegment] = useState<Segment>('favorites');
   const usingFavoritesForDaily = schedule.collection === 'favorites';
 
+  const favoriteGridEntries = useMemo<FavoritesGridEntry[]>(() => {
+    const entries: FavoritesGridEntry[] = favorites.map((artwork) => ({
+      kind: 'artwork',
+      artwork,
+    }));
+    if (entries.length % 2 === 1) {
+      entries.push({ kind: 'spacer', id: '__favorites-grid-spacer__' });
+    }
+    return entries;
+  }, [favorites]);
+
   const renderHistoryRow = ({ item }: { item: AppliedWallpaperRecord }) => (
     <Pressable
       onPress={() => onSelectArtwork(item.artwork)}
       style={({ pressed }) => [styles.historyRow, pressed && { opacity: 0.85 }]}
     >
-      <Image
-        source={{ uri: item.artwork.thumbnailUrl }}
-        style={styles.historyThumb}
-        contentFit="cover"
-        transition={200}
-      />
+      <HistoryThumb artwork={item.artwork} />
       <View style={styles.historyMeta}>
         <Text style={styles.historyTitle} numberOfLines={1}>
           {item.artwork.title}
@@ -72,7 +128,7 @@ export function CollectionScreen({ onSelectArtwork }: CollectionScreenProps) {
         <View style={styles.historyTags}>
           <View style={styles.miniTag}>
             <Text style={styles.miniTagText}>
-              {item.source === 'daily_auto' ? 'Auto Daily' : 'Manual'}
+              {item.source === 'daily_auto' ? 'Daily Rotation' : 'Manual'}
             </Text>
           </View>
           <View style={styles.miniTag}>
@@ -89,114 +145,122 @@ export function CollectionScreen({ onSelectArtwork }: CollectionScreenProps) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
-        <Text style={styles.screenTitle}>Your Collection</Text>
-        <Text style={styles.screenSubtitle}>
-          Curated favorites &amp; recently displayed wallpapers
-        </Text>
+      <View style={styles.shell}>
+        <View style={styles.header}>
+          <Text style={styles.screenTitle}>Your Collection</Text>
+          <Text style={styles.screenSubtitle}>
+            Curated favorites &amp; recently displayed wallpapers
+          </Text>
 
-        <View style={styles.segmented}>
-          <Pressable
-            onPress={() => setSegment('favorites')}
-            style={[styles.segBtn, segment === 'favorites' && styles.segBtnActive]}
-          >
-            <Text
-              style={[styles.segText, segment === 'favorites' && styles.segTextActive]}
-            >
-              Favorites ({favorites.length})
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setSegment('history')}
-            style={[styles.segBtn, segment === 'history' && styles.segBtnActive]}
-          >
-            <Text
-              style={[styles.segText, segment === 'history' && styles.segTextActive]}
-            >
-              History ({history.length})
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {segment === 'favorites' ? (
-        <>
-          {favorites.length > 0 && (
+          <View style={styles.segmented}>
             <Pressable
-              onPress={() =>
-                updateSchedule({
-                  collection: usingFavoritesForDaily ? 'masterpieces' : 'favorites',
-                })
-              }
-              style={styles.dailySourceBanner}
+              onPress={() => setSegment('favorites')}
+              style={[styles.segBtn, segment === 'favorites' && styles.segBtnActive]}
             >
-              <Ionicons
-                name={usingFavoritesForDaily ? 'checkmark-circle' : 'sparkles-outline'}
-                size={18}
-                color={colors.accent}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.dailySourceTitle}>
-                  {usingFavoritesForDaily
-                    ? 'Daily rotation draws from your Favorites'
-                    : 'Use Favorites for Daily Auto-Change'}
-                </Text>
-                <Text style={styles.dailySourceSub}>
-                  {usingFavoritesForDaily
-                    ? 'Tap to switch back to Iconic Masterpieces'
-                    : `Rotate daily through your ${favorites.length} saved artworks`}
-                </Text>
-              </View>
+              <Text
+                style={[styles.segText, segment === 'favorites' && styles.segTextActive]}
+              >
+                Favorites ({favorites.length})
+              </Text>
             </Pressable>
-          )}
+            <Pressable
+              onPress={() => setSegment('history')}
+              style={[styles.segBtn, segment === 'history' && styles.segBtnActive]}
+            >
+              <Text
+                style={[styles.segText, segment === 'history' && styles.segTextActive]}
+              >
+                History ({history.length})
+              </Text>
+            </Pressable>
+          </View>
+        </View>
 
-          <FlatList
-            data={favorites}
-            key="favorites-grid"
-            keyExtractor={(item) => item.id}
-            numColumns={2}
-            columnWrapperStyle={styles.gridRow}
-            contentContainerStyle={styles.gridContent}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => (
-              <ArtworkCard
-                artwork={item}
-                isFavorite={isFavorite(item.id)}
-                onPress={() => onSelectArtwork(item)}
-                onToggleFavorite={() => toggleFavorite(item)}
-              />
+        {segment === 'favorites' ? (
+          <>
+            {favorites.length > 0 && (
+              <Pressable
+                onPress={() =>
+                  updateSchedule({
+                    collection: usingFavoritesForDaily ? 'masterpieces' : 'favorites',
+                  })
+                }
+                style={styles.dailySourceBanner}
+              >
+                <Ionicons
+                  name={usingFavoritesForDaily ? 'checkmark-circle' : 'sparkles-outline'}
+                  size={18}
+                  color={colors.accent}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.dailySourceTitle}>
+                    {usingFavoritesForDaily
+                      ? 'Daily Rotation draws from your Favorites'
+                      : 'Use Favorites for Daily Rotation'}
+                  </Text>
+                  <Text style={styles.dailySourceSub}>
+                    {usingFavoritesForDaily
+                      ? 'Tap to switch back to Iconic Masterpieces'
+                      : `Rotate daily through your ${favorites.length} saved artworks`}
+                  </Text>
+                </View>
+              </Pressable>
             )}
+
+            <FlatList
+              data={favoriteGridEntries}
+              key="favorites-grid"
+              keyExtractor={(item) =>
+                item.kind === 'artwork' ? item.artwork.id : item.id
+              }
+              numColumns={2}
+              columnWrapperStyle={styles.gridRow}
+              contentContainerStyle={styles.gridContent}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) =>
+                item.kind === 'spacer' ? (
+                  <View style={styles.gridSpacer} />
+                ) : (
+                  <ArtworkCard
+                    artwork={item.artwork}
+                    isFavorite={isFavorite(item.artwork.id)}
+                    onPress={() => onSelectArtwork(item.artwork)}
+                    onToggleFavorite={() => toggleFavorite(item.artwork)}
+                  />
+                )
+              }
+              ListEmptyComponent={
+                <View style={styles.emptyState}>
+                  <Ionicons name="heart-outline" size={38} color={colors.textMuted} />
+                  <Text style={styles.emptyTitle}>No saved artworks yet</Text>
+                  <Text style={styles.emptyText}>
+                    Tap the heart on any painting in Today or Explore to curate your personal
+                    wallpaper gallery.
+                  </Text>
+                </View>
+              }
+            />
+          </>
+        ) : (
+          <FlatList
+            data={history}
+            key="history-list"
+            keyExtractor={(item, idx) => `${item.artwork.id}-${item.appliedAt}-${idx}`}
+            contentContainerStyle={styles.historyList}
+            showsVerticalScrollIndicator={false}
+            renderItem={renderHistoryRow}
             ListEmptyComponent={
               <View style={styles.emptyState}>
-                <Ionicons name="heart-outline" size={38} color={colors.textMuted} />
-                <Text style={styles.emptyTitle}>No saved artworks yet</Text>
+                <Ionicons name="time-outline" size={38} color={colors.textMuted} />
+                <Text style={styles.emptyTitle}>No wallpaper history yet</Text>
                 <Text style={styles.emptyText}>
-                  Tap the heart on any painting in Today or Explore to curate your personal
-                  wallpaper gallery.
+                  Artworks you apply manually or via Daily Rotation will appear here.
                 </Text>
               </View>
             }
           />
-        </>
-      ) : (
-        <FlatList
-          data={history}
-          key="history-list"
-          keyExtractor={(item, idx) => `${item.artwork.id}-${item.appliedAt}-${idx}`}
-          contentContainerStyle={styles.historyList}
-          showsVerticalScrollIndicator={false}
-          renderItem={renderHistoryRow}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Ionicons name="time-outline" size={38} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>No wallpaper history yet</Text>
-              <Text style={styles.emptyText}>
-                Artworks you apply manually or via daily auto-rotation will appear here.
-              </Text>
-            </View>
-          }
-        />
-      )}
+        )}
+      </View>
     </View>
   );
 }
@@ -205,6 +269,12 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  shell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
   },
   header: {
     paddingHorizontal: spacing.lg,
@@ -277,6 +347,9 @@ const styles = StyleSheet.create({
   gridRow: {
     gap: 12,
   },
+  gridSpacer: {
+    flex: 1,
+  },
   historyList: {
     paddingHorizontal: spacing.lg,
     paddingBottom: 28,
@@ -297,6 +370,10 @@ const styles = StyleSheet.create({
     height: 70,
     borderRadius: radii.sm,
     backgroundColor: colors.surfaceElevated,
+  },
+  historyThumbFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   historyMeta: {
     flex: 1,

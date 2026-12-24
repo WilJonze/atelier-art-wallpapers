@@ -892,3 +892,379 @@ test('fetchGalleryPage forwards AbortSignal to every archive, normalizes teardow
   assert.equal((await normCatalog.fetchGalleryPage({ query: 'Monet', source: 'aic', page: Number.NaN })).page, 1);
   assert.equal((await normCatalog.fetchGalleryPage({ query: 'Monet', source: 'aic', page: 2.7 })).page, 2);
 });
+
+test('AIC search avoids browser CORS preflight headers, retains AIC-User-Agent outside browsers, and chooses 843px for narrow scans', async () => {
+  const capturedInits: Array<RequestInit | undefined> = [];
+  const aicFetch: FetchLike = async (_url, init) => {
+    capturedInits.push(init);
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          config: { iiif_url: 'https://www.artic.edu/iiif/2' },
+          data: [
+            {
+              id: 501,
+              title: 'Narrow Scan Study',
+              artist_title: 'Claude Monet',
+              image_id: 'img-narrow',
+              is_public_domain: true,
+              thumbnail: { width: 1200, height: 1500 },
+            },
+            {
+              id: 502,
+              title: 'High-Res Canvas',
+              artist_title: 'Georges Seurat',
+              image_id: 'img-wide',
+              is_public_domain: true,
+              thumbnail: { width: 3200, height: 2400 },
+            },
+            {
+              id: 503,
+              title: 'Exact Threshold Canvas',
+              artist_title: 'Mary Cassatt',
+              image_id: 'img-exact',
+              is_public_domain: true,
+              thumbnail: { width: 1686, height: 1200 },
+            },
+            {
+              id: 504,
+              title: 'Unknown Width Canvas',
+              artist_title: 'Berthe Morisot',
+              image_id: 'img-unknown',
+              is_public_domain: true,
+            },
+          ],
+        };
+      },
+    };
+  };
+
+  const catalog = createCatalog({ fetch: aicFetch });
+
+  // Non-browser runtime (Node): sends AIC-User-Agent
+  const nonBrowserResults = await catalog.fetchArtworks({
+    query: 'Monet',
+    source: 'aic',
+    page: 1,
+  });
+  const nonBrowserHeaders = (capturedInits[0]?.headers ?? {}) as Record<string, string>;
+  assert.equal(nonBrowserHeaders['AIC-User-Agent'], 'AtelierArtWallpapers/1.0 (mobile-app)');
+  assert.equal(nonBrowserHeaders.Accept, 'application/json');
+
+  assert.equal(
+    nonBrowserResults[0].imageUrl,
+    'https://www.artic.edu/iiif/2/img-narrow/full/843,/0/default.jpg'
+  );
+  assert.equal(
+    nonBrowserResults[1].imageUrl,
+    'https://www.artic.edu/iiif/2/img-wide/full/1686,/0/default.jpg'
+  );
+  assert.equal(
+    nonBrowserResults[2].imageUrl,
+    'https://www.artic.edu/iiif/2/img-exact/full/1686,/0/default.jpg'
+  );
+  assert.equal(
+    nonBrowserResults[3].imageUrl,
+    'https://www.artic.edu/iiif/2/img-unknown/full/1686,/0/default.jpg'
+  );
+
+  const globalRecord = globalThis as Record<string, unknown>;
+  const hadWindow = 'window' in globalRecord;
+  const hadDocument = 'document' in globalRecord;
+  const prevWindow = globalRecord.window;
+  const prevDocument = globalRecord.document;
+  try {
+    // React Native-like runtime (`window` defined, `document` absent): retains AIC-User-Agent
+    globalRecord.window = {};
+    delete globalRecord.document;
+    await catalog.fetchArtworks({
+      query: 'Monet',
+      source: 'aic',
+      page: 1,
+    });
+
+    // Browser DOM runtime (`window` + `document`): omits AIC-User-Agent and sets no-referrer
+    globalRecord.document = {};
+    await catalog.fetchArtworks({
+      query: 'Monet',
+      source: 'aic',
+      page: 1,
+    });
+  } finally {
+    if (hadWindow) globalRecord.window = prevWindow;
+    else delete globalRecord.window;
+    if (hadDocument) globalRecord.document = prevDocument;
+    else delete globalRecord.document;
+  }
+
+  const nativeLikeHeaders = (capturedInits[1]?.headers ?? {}) as Record<string, string>;
+  assert.equal(nativeLikeHeaders['AIC-User-Agent'], 'AtelierArtWallpapers/1.0 (mobile-app)');
+  assert.equal(capturedInits[1]?.referrerPolicy, undefined);
+
+  const browserHeaders = (capturedInits[2]?.headers ?? {}) as Record<string, string>;
+  assert.equal(browserHeaders['AIC-User-Agent'], undefined);
+  assert.equal(browserHeaders.Accept, 'application/json');
+  assert.equal(capturedInits[2]?.referrerPolicy, 'no-referrer');
+});
+
+test('bundled Curated Highlights use active verified AIC image URLs including Van Gogh Self-Portrait', () => {
+  const selfPortrait = getCuratedHighlights().find((art) => art.id === 'aic-80607');
+  assert.ok(selfPortrait, 'Expected aic-80607 in Curated Highlights');
+  assert.equal(
+    selfPortrait.imageUrl,
+    'https://www.artic.edu/iiif/2/47c5bcb8-62ef-e5d7-55e7-f5121f409a30/full/1686,/0/default.jpg'
+  );
+  assert.equal(
+    selfPortrait.thumbnailUrl,
+    'https://www.artic.edu/iiif/2/47c5bcb8-62ef-e5d7-55e7-f5121f409a30/full/843,/0/default.jpg'
+  );
+});
+
+test('The Met falls back to non-highlight search when highlight results are sparse while deduplicating IDs and forwarding AbortSignal', async () => {
+  const seenSearchUrls: string[] = [];
+  const seenSignals: Array<AbortSignal | null | undefined> = [];
+
+  const sparseMetFetch: FetchLike = async (url, init) => {
+    seenSignals.push(init?.signal);
+    if (url.includes('/public/collection/v1.1/search')) {
+      seenSearchUrls.push(url);
+      const isHighlight = new URL(url).searchParams.get('isHighlight') === 'true';
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return isHighlight
+            ? { total: 2, objectIDs: [901, 902] }
+            : { total: 5, objectIDs: [902, 903, 904, 905, 906] };
+        },
+      };
+    }
+
+    const id = Number(url.split('/').pop());
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          objectID: id,
+          isPublicDomain: id !== 901,
+          primaryImage: id !== 901 ? `https://met.example/${id}.jpg` : '',
+          title: `Met Woodblock ${id}`,
+          artistDisplayName: 'Katsushika Hokusai',
+        };
+      },
+    };
+  };
+
+  const controller = new AbortController();
+  const catalog = createCatalog({ fetch: sparseMetFetch });
+  const page = await catalog.fetchGalleryPage({
+    query: 'Hokusai',
+    source: 'met',
+    page: 1,
+    signal: controller.signal,
+  });
+
+  assert.equal(seenSearchUrls.length, 2);
+  assert.equal(new URL(seenSearchUrls[0]).searchParams.get('isHighlight'), 'true');
+  assert.equal(new URL(seenSearchUrls[1]).searchParams.get('isHighlight'), null);
+  assert.ok(seenSignals.every((sig) => sig === controller.signal));
+
+  // Highlight 902 stays first, duplicate 902 from broader search is skipped, restricted 901 is filtered out
+  assert.deepEqual(
+    page.artworks.map((art) => art.id),
+    ['met-902', 'met-903', 'met-904', 'met-905', 'met-906']
+  );
+  assert.equal(page.hasMore, false);
+});
+
+test('The Met fallback handles pagination across highlight-to-broader seam, restricted-highlight yield, fallback errors, and mid-flight abort', async () => {
+  // 1. Pagination across highlight-to-broader seam (3 highlights + 12 broader = 15 unique -> page 1 = 10 hasMore:true, page 2 = 5 hasMore:false)
+  const paginatedMetFetch: FetchLike = async (url) => {
+    if (url.includes('/public/collection/v1.1/search')) {
+      const isHighlight = new URL(url).searchParams.get('isHighlight') === 'true';
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return isHighlight
+            ? { total: 3, objectIDs: [1001, 1002, 1003] }
+            : {
+                total: 14,
+                objectIDs: [
+                  1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012,
+                  1013, 1014, 1015,
+                ],
+              };
+        },
+      };
+    }
+    const id = Number(url.split('/').pop());
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          objectID: id,
+          isPublicDomain: true,
+          primaryImage: `https://met.example/${id}.jpg`,
+          title: `Met Paginated ${id}`,
+          artistDisplayName: 'Katsushika Hokusai',
+        };
+      },
+    };
+  };
+  const paginatedCatalog = createCatalog({ fetch: paginatedMetFetch });
+  const p1 = await paginatedCatalog.fetchGalleryPage({ query: 'Hokusai', source: 'met', page: 1 });
+  const p2 = await paginatedCatalog.fetchGalleryPage({ query: 'Hokusai', source: 'met', page: 2 });
+  assert.equal(p1.artworks.length, 10);
+  assert.equal(p1.hasMore, true);
+  assert.equal(p2.artworks.length, 5);
+  assert.equal(p2.hasMore, false);
+  assert.deepEqual(
+    [...p1.artworks, ...p2.artworks].map((a) => a.id),
+    Array.from({ length: 15 }, (_, idx) => `met-${1001 + idx}`)
+  );
+
+  // 2. Dense highlights (>= 14 IDs) that are mostly restricted still trigger broader fallback to fill limit
+  const restrictedHighlightsFetch: FetchLike = async (url) => {
+    if (url.includes('/public/collection/v1.1/search')) {
+      const isHighlight = new URL(url).searchParams.get('isHighlight') === 'true';
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return isHighlight
+            ? { total: 15, objectIDs: Array.from({ length: 15 }, (_, i) => 2000 + i) }
+            : { total: 12, objectIDs: Array.from({ length: 12 }, (_, i) => 2100 + i) };
+        },
+      };
+    }
+    const id = Number(url.split('/').pop());
+    const isOpen = id === 2000 || id >= 2100;
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          objectID: id,
+          isPublicDomain: isOpen,
+          primaryImage: isOpen ? `https://met.example/${id}.jpg` : '',
+          title: `Met Yield ${id}`,
+          artistDisplayName: 'Claude Monet',
+        };
+      },
+    };
+  };
+  const yieldCatalog = createCatalog({ fetch: restrictedHighlightsFetch });
+  const yieldPage = await yieldCatalog.fetchGalleryPage({ query: 'Monet', source: 'met', page: 1 });
+  assert.equal(yieldPage.artworks.length, 10);
+  assert.equal(yieldPage.artworks[0].id, 'met-2000');
+  assert.equal(yieldPage.artworks[1].id, 'met-2100');
+
+  // 3. Skipping broader search when >= 14 highlights already yield full public-domain limit
+  let searchCallCount = 0;
+  const fullHighlightsFetch: FetchLike = async (url) => {
+    if (url.includes('/public/collection/v1.1/search')) {
+      searchCallCount += 1;
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { total: 16, objectIDs: Array.from({ length: 16 }, (_, i) => 3000 + i) };
+        },
+      };
+    }
+    const id = Number(url.split('/').pop());
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          objectID: id,
+          isPublicDomain: true,
+          primaryImage: `https://met.example/${id}.jpg`,
+          title: `Met Full ${id}`,
+          artistDisplayName: 'Rembrandt',
+        };
+      },
+    };
+  };
+  const fullCatalog = createCatalog({ fetch: fullHighlightsFetch });
+  const fullPage = await fullCatalog.fetchGalleryPage({ query: 'Rembrandt', source: 'met', page: 1 });
+  assert.equal(fullPage.artworks.length, 10);
+  assert.equal(searchCallCount, 1);
+
+  // 4. Broader search failing: page 1 with non-empty highlights degrades to ok; page 2 beyond highlights or empty highlights reports error
+  const broaderErrorFetch = (highlightIds: number[]): FetchLike => async (url) => {
+    if (url.includes('/public/collection/v1.1/search')) {
+      const isHighlight = new URL(url).searchParams.get('isHighlight') === 'true';
+      if (!isHighlight) {
+        return { ok: false, status: 503, async json() { return {}; } };
+      }
+      return { ok: true, status: 200, async json() { return { total: highlightIds.length, objectIDs: highlightIds }; } };
+    }
+    const id = Number(url.split('/').pop());
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          objectID: id,
+          isPublicDomain: true,
+          primaryImage: `https://met.example/${id}.jpg`,
+          title: `Met Resilient ${id}`,
+          artistDisplayName: 'Monet',
+        };
+      },
+    };
+  };
+  const page1Fallback = await createCatalog({ fetch: broaderErrorFetch([4001, 4002]) }).fetchGalleryPage({
+    query: 'Monet',
+    source: 'met',
+    page: 1,
+  });
+  assert.equal(page1Fallback.archives[0].status, 'ok');
+  assert.deepEqual(page1Fallback.artworks.map((a) => a.id), ['met-4001', 'met-4002']);
+
+  const page2Error = await createCatalog({ fetch: broaderErrorFetch([4001, 4002]) }).fetchGalleryPage({
+    query: 'Monet',
+    source: 'met',
+    page: 2,
+  });
+  assert.equal(page2Error.archives[0].status, 'error');
+  assert.deepEqual(page2Error.artworks, []);
+
+  const emptyHighlightsError = await createCatalog({ fetch: broaderErrorFetch([]) }).fetchGalleryPage({
+    query: 'Monet',
+    source: 'met',
+    page: 1,
+  });
+  assert.equal(emptyHighlightsError.archives[0].status, 'error');
+
+  // 5. Mid-flight caller abort during broader search rejects with AbortError instead of degrading to highlights
+  const abortController = new AbortController();
+  const abortingBroaderFetch: FetchLike = async (url) => {
+    if (url.includes('/public/collection/v1.1/search')) {
+      const isHighlight = new URL(url).searchParams.get('isHighlight') === 'true';
+      if (!isHighlight) {
+        abortController.abort();
+        throw new TypeError('Aborted during broader search');
+      }
+      return { ok: true, status: 200, async json() { return { total: 2, objectIDs: [5001, 5002] }; } };
+    }
+    return { ok: false, status: 404, async json() { return {}; } };
+  };
+  await assert.rejects(
+    () =>
+      createCatalog({ fetch: abortingBroaderFetch }).fetchGalleryPage({
+        query: 'Hokusai',
+        source: 'met',
+        page: 1,
+        signal: abortController.signal,
+      }),
+    (error: unknown) => error instanceof Error && error.name === 'AbortError'
+  );
+});

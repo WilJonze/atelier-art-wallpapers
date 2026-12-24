@@ -786,3 +786,25 @@ test('bootstrap normalizes invalid persisted Framing Style and Display Target va
   assert.equal(engine.getSnapshot().schedule.minute, 30);
   assert.equal(engine.getSnapshot().schedule.collection, 'ukiyoe');
 });
+
+test('cold launch deterministically initializes Today Masterpiece for the current calendar day before hydration', () => {
+  const highlights = getCuratedHighlights();
+  const fixtureHighlights = [highlights[0], highlights[1], highlights[2]];
+
+  const dec24Engine = createRotationEngine({
+    catalog: createFakeCatalog({ highlights: fixtureHighlights }),
+    kv: createMemoryKv(),
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 24, 8, 0, 0),
+  });
+  const dec25Engine = createRotationEngine({
+    catalog: createFakeCatalog({ highlights: fixtureHighlights }),
+    kv: createMemoryKv(),
+    wallpaper: createFakeWallpaper(),
+    now: () => new Date(2026, 11, 25, 8, 0, 0),
+  });
+
+  // 2026-12-24 -> index 1 ('aic-27992'), 2026-12-25 -> index 2 ('aic-24645')
+  assert.equal(dec24Engine.getSnapshot().todayArtwork.id, 'aic-27992');
+  assert.equal(dec25Engine.getSnapshot().todayArtwork.id, 'aic-24645');
+});

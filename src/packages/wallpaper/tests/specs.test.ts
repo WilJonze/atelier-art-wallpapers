@@ -4,6 +4,7 @@ import {
   DISPLAY_TARGETS,
   FRAMING_STYLES,
   MATTE_COMPOSITION_SPEC,
+  computeFramedArtSize,
   darkenMatteHex,
   getDisplayTargetSpec,
   getFramingStyleSpec,
@@ -108,4 +109,45 @@ test('exposes shared Museum Matte visual tokens and deterministic hex darkening'
   assert.equal(darkenMatteHex('#FFF'), '#141418');
   assert.equal(darkenMatteHex('#80FFFFFF'), '#141418');
   assert.equal(darkenMatteHex('#GGGGGG'), '#141418');
+});
+
+test('computeFramedArtSize fits portrait, landscape, square, extreme, and invalid stage bounds cleanly', () => {
+  // Portrait phone stage (300x400)
+  assert.deepEqual(computeFramedArtSize(300, 400, 1.5), { width: 300, height: 200 });
+  assert.deepEqual(computeFramedArtSize(300, 400, 0.5), { width: 200, height: 400 });
+  assert.deepEqual(computeFramedArtSize(300, 400, 1), { width: 300, height: 300 });
+
+  // Wide desktop stage (900x300) constrains height first
+  assert.deepEqual(computeFramedArtSize(900, 300, 1.5), { width: 450, height: 300 });
+  assert.deepEqual(computeFramedArtSize(900, 300, 0.75), { width: 225, height: 300 });
+
+  // Extreme wide/tall aspect ratios never collapse to 0px or exceed stage bounds
+  assert.deepEqual(computeFramedArtSize(300, 400, 4), { width: 300, height: 75 });
+  assert.deepEqual(computeFramedArtSize(300, 400, 0.2), { width: 80, height: 400 });
+  assert.deepEqual(computeFramedArtSize(300, 400, 1000), { width: 300, height: 1 });
+  assert.deepEqual(computeFramedArtSize(300, 400, 0.001), { width: 1, height: 400 });
+
+  // Fractional stage bounds floor safely without exceeding container dimensions
+  assert.deepEqual(computeFramedArtSize(299.9, 399.9, 1.5), { width: 299, height: 199 });
+
+  // Missing or invalid aspectRatio falls back to 1:1 square
+  assert.deepEqual(computeFramedArtSize(300, 400, undefined), { width: 300, height: 300 });
+  assert.deepEqual(computeFramedArtSize(300, 400, 0), { width: 300, height: 300 });
+  assert.deepEqual(computeFramedArtSize(300, 400, -1.2), { width: 300, height: 300 });
+  assert.deepEqual(computeFramedArtSize(300, 400, Number.NaN), { width: 300, height: 300 });
+  assert.deepEqual(computeFramedArtSize(300, 400, Number.POSITIVE_INFINITY), {
+    width: 300,
+    height: 300,
+  });
+
+  // Zero, sub-pixel, negative, or non-finite stage returns zero size
+  assert.deepEqual(computeFramedArtSize(0, 400, 1.25), { width: 0, height: 0 });
+  assert.deepEqual(computeFramedArtSize(0.5, 400, 1.25), { width: 0, height: 0 });
+  assert.deepEqual(computeFramedArtSize(300, 0, 1.25), { width: 0, height: 0 });
+  assert.deepEqual(computeFramedArtSize(-50, 400, 1.25), { width: 0, height: 0 });
+  assert.deepEqual(computeFramedArtSize(Number.NaN, 400, 1.25), { width: 0, height: 0 });
+  assert.deepEqual(computeFramedArtSize(300, Number.POSITIVE_INFINITY, 1.25), {
+    width: 0,
+    height: 0,
+  });
 });

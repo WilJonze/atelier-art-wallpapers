@@ -113,8 +113,8 @@ export const CURATED_HIGHLIGHTS: Artwork[] = [
     style: 'Post-Impressionism',
     description:
       'Created during his transformative stay in Paris, Van Gogh arranges radiating dashes of turquoise, emerald, and vermilion into an electric halo around his gaze.',
-    imageUrl: 'https://www.artic.edu/iiif/2/26d3cea8-44c0-bfbd-a91a-19a007517152/full/1686,/0/default.jpg',
-    thumbnailUrl: 'https://www.artic.edu/iiif/2/26d3cea8-44c0-bfbd-a91a-19a007517152/full/843,/0/default.jpg',
+    imageUrl: 'https://www.artic.edu/iiif/2/47c5bcb8-62ef-e5d7-55e7-f5121f409a30/full/1686,/0/default.jpg',
+    thumbnailUrl: 'https://www.artic.edu/iiif/2/47c5bcb8-62ef-e5d7-55e7-f5121f409a30/full/843,/0/default.jpg',
     museumUrl: 'https://www.artic.edu/artworks/80607',
     dominantColor: '#2E565B',
     aspectRatio: 0.79,

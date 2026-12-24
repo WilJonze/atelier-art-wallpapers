@@ -92,6 +92,36 @@ async function fetchMetObject(
   }
 }
 
+async function fetchMetSearchIds(
+  query: string,
+  fetchFn: FetchLike,
+  isHighlight: boolean,
+  signal?: AbortSignal
+): Promise<number[]> {
+  throwIfAborted(signal);
+
+  const params = new URLSearchParams({
+    hasImages: 'true',
+    ...(isHighlight ? { isHighlight: 'true' } : {}),
+    q: query,
+  });
+
+  const searchRes = await fetchFn(`${MET_SEARCH_URL}?${params.toString()}`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  throwIfAborted(signal);
+
+  if (!searchRes.ok) {
+    throw new Error(`Met API error ${searchRes.status}`);
+  }
+
+  const searchJson = (await searchRes.json()) as MetSearchResponse;
+  throwIfAborted(signal);
+
+  return searchJson.objectIDs ?? [];
+}
+
 export async function searchMetArchive(
   query: string,
   fetchFn: FetchLike,
@@ -101,43 +131,87 @@ export async function searchMetArchive(
 
   const limit = Math.min(options.limit ?? 8, 12);
   const page = options.page ?? 1;
+  const start = (page - 1) * limit;
+  const windowSize = limit + 4;
+  const desiredCount = start + windowSize;
 
-  const params = new URLSearchParams({
-    hasImages: 'true',
-    isHighlight: 'true',
-    q: query,
-  });
+  const highlightIds = await fetchMetSearchIds(query, fetchFn, true, options.signal);
+  let ids = highlightIds;
+  let didFetchBroader = false;
 
-  const searchRes = await fetchFn(`${MET_SEARCH_URL}?${params.toString()}`, {
-    headers: { Accept: 'application/json' },
-    signal: options.signal,
-  });
-  throwIfAborted(options.signal);
+  const mergeBroaderIds = async (throwWhenNoHighlightRowsForPage: boolean): Promise<number[]> => {
+    didFetchBroader = true;
+    try {
+      const broaderIds = await fetchMetSearchIds(query, fetchFn, false, options.signal);
+      if (broaderIds.length === 0) return [];
+      const seenIds = new Set(ids);
+      const added: number[] = [];
+      for (const id of broaderIds) {
+        if (!seenIds.has(id)) {
+          seenIds.add(id);
+          added.push(id);
+        }
+      }
+      if (added.length > 0) {
+        ids = [...ids, ...added];
+      }
+      return added;
+    } catch (error) {
+      rethrowIfCallerAborted(error, options.signal);
+      if (throwWhenNoHighlightRowsForPage && highlightIds.length <= start) {
+        throw error;
+      }
+      return [];
+    }
+  };
 
-  if (!searchRes.ok) {
-    throw new Error(`Met API error ${searchRes.status}`);
+  if (highlightIds.length < desiredCount) {
+    await mergeBroaderIds(true);
   }
 
-  const searchJson = (await searchRes.json()) as MetSearchResponse;
-  throwIfAborted(options.signal);
-
-  const ids = searchJson.objectIDs ?? [];
-  const start = (page - 1) * limit;
   if (ids.length === 0 || start >= ids.length) {
     return { artworks: [], hasMore: false };
   }
 
-  const slice = ids.slice(start, start + limit + 4);
-  const outcomes = await Promise.all(
-    slice.map((id) => fetchMetObject(id, fetchFn, options.signal))
+  const firstSlice = ids.slice(start, start + windowSize);
+  let consumedCount = firstSlice.length;
+  const allOutcomes: MetObjectOutcome[] = await Promise.all(
+    firstSlice.map((id) => fetchMetObject(id, fetchFn, options.signal))
   );
   throwIfAborted(options.signal);
 
-  const errorOutcomes = outcomes.filter(
+  const countValid = (outcomes: MetObjectOutcome[]) =>
+    outcomes.filter((outcome) => outcome.kind === 'artwork').length;
+  const countErrors = (outcomes: MetObjectOutcome[]) =>
+    outcomes.filter((outcome) => outcome.kind === 'error').length;
+
+  // If hydrated public-domain yield is still below `limit` (e.g., many highlight objects
+  // are restricted or missing images), pull one bounded follow-up batch from broader IDs.
+  if (countValid(allOutcomes) < limit && countErrors(allOutcomes) === 0) {
+    let extraIds: number[] = [];
+    const needed = limit - countValid(allOutcomes) + 4;
+    if (!didFetchBroader) {
+      const addedBroader = await mergeBroaderIds(false);
+      extraIds = addedBroader.slice(0, needed);
+    } else if (start + consumedCount < ids.length) {
+      extraIds = ids.slice(start + consumedCount, start + consumedCount + needed);
+      consumedCount += extraIds.length;
+    }
+
+    if (extraIds.length > 0) {
+      const extraOutcomes = await Promise.all(
+        extraIds.map((id) => fetchMetObject(id, fetchFn, options.signal))
+      );
+      throwIfAborted(options.signal);
+      allOutcomes.push(...extraOutcomes);
+    }
+  }
+
+  const errorOutcomes = allOutcomes.filter(
     (outcome): outcome is Extract<MetObjectOutcome, { kind: 'error' }> =>
       outcome.kind === 'error'
   );
-  const validArtworks = outcomes
+  const validArtworks = allOutcomes
     .filter(
       (outcome): outcome is Extract<MetObjectOutcome, { kind: 'artwork' }> =>
         outcome.kind === 'artwork'
@@ -149,7 +223,7 @@ export async function searchMetArchive(
   }
 
   const artworks = validArtworks.slice(0, limit);
-  const exhaustedIds = start + slice.length >= ids.length;
+  const exhaustedIds = start + consumedCount >= ids.length;
   const hasMore =
     start + limit < ids.length && !(exhaustedIds && validArtworks.length <= limit);
 
