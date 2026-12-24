@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createCatalog,
-  getCollections,
-  getCuratedHighlights,
+  type CuratedCollectionId,
   type FetchLike,
-} from '../index';
+} from '../catalog';
+import { getCollections, getCuratedHighlights } from '../index';
 
 function createFakeMuseumFetch(): FetchLike {
   return async (url: string) => {
@@ -171,6 +171,31 @@ test('catalog falls back to bundled Curated Highlights when museums are unreacha
 
   assert.equal(results.length, getCuratedHighlights().length);
   assert.ok(getCollections().length >= 7);
+});
+
+test('catalog exposes only the 7 museum-backed Curated Collections and never includes favorites', () => {
+  const catalog = createCatalog({
+    fetch: async () => {
+      throw new Error('should not fetch');
+    },
+  });
+
+  const ids = catalog.getCollections().map((collection) => collection.id);
+  const expectedIds: CuratedCollectionId[] = [
+    'masterpieces',
+    'impressionism',
+    'ukiyoe',
+    'renaissance',
+    'landscapes',
+    'portraits',
+    'modern',
+  ];
+
+  assert.deepEqual(ids, expectedIds);
+  assert.ok(!ids.includes('favorites' as unknown as CuratedCollectionId));
+  for (const id of expectedIds) {
+    assert.equal(catalog.getCollectionById(id).id, id);
+  }
 });
 
 test('catalog resolves bundled Curated Highlights by ID before any network fetch and rejects blank or unknown IDs', () => {

@@ -20,7 +20,7 @@ import {
   getCollections,
   getCuratedHighlights,
   type Artwork,
-  type CollectionId,
+  type CuratedCollectionId,
   type MuseumSource,
 } from '../packages/catalog';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -40,7 +40,7 @@ export function ExploreScreen({ onSelectArtwork }: ExploreScreenProps) {
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite, schedule } = useAtelier();
 
-  const [collection, setCollection] = useState<CollectionId>('masterpieces');
+  const [collection, setCollection] = useState<CuratedCollectionId>('masterpieces');
   const [source, setSource] = useState<MuseumSource | 'all'>('all');
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');

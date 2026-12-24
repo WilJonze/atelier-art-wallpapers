@@ -1,4 +1,6 @@
-import type { Artwork, CollectionId } from '../../catalog';
+import type { Artwork, CuratedCollectionId } from '../../catalog';
+
+export type RotationCollectionId = CuratedCollectionId | 'favorites';
 
 export type WallpaperTarget = 'both' | 'home' | 'lock';
 
@@ -11,7 +13,7 @@ export interface DailyScheduleConfig {
   target: WallpaperTarget;
   framing: FramingMode;
   showCaption: boolean;
-  collection: CollectionId;
+  collection: RotationCollectionId;
   wifiOnly: boolean;
   preferPortrait: boolean;
 }

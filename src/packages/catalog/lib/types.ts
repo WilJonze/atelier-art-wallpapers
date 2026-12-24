@@ -1,14 +1,13 @@
 export type MuseumSource = 'aic' | 'cleveland' | 'met';
 
-export type CollectionId =
+export type CuratedCollectionId =
   | 'masterpieces'
   | 'impressionism'
   | 'ukiyoe'
   | 'renaissance'
   | 'landscapes'
   | 'portraits'
-  | 'modern'
-  | 'favorites';
+  | 'modern';
 
 export interface Artwork {
   id: string;
@@ -30,7 +29,7 @@ export interface Artwork {
 }
 
 export interface CollectionDefinition {
-  id: CollectionId;
+  id: CuratedCollectionId;
   label: string;
   subtitle: string;
   query: string;

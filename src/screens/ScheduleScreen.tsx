@@ -12,12 +12,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAtelier } from '../context/AtelierContext';
-import { getCollections, type CollectionId } from '../packages/catalog';
+import { getCollections } from '../packages/catalog';
 import {
   computeNextRunDate,
   formatCountdown,
   formatTime12Hour,
   type FramingMode,
+  type RotationCollectionId,
   type WallpaperTarget,
 } from '../packages/rotation/schedule';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -74,7 +75,7 @@ export function ScheduleScreen() {
     setTestBanner(`${feedback.title}: ${feedback.message}`);
   };
 
-  const collectionChoices: Array<{ id: CollectionId; label: string }> = [
+  const collectionChoices: Array<{ id: RotationCollectionId; label: string }> = [
     ...getCollections().map((c) => ({ id: c.id, label: c.label })),
     {
       id: 'favorites',
