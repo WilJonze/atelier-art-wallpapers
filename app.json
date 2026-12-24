@@ -2,6 +2,7 @@
   "expo": {
     "name": "Atelier",
     "slug": "atelier-art-wallpapers",
+    "scheme": "atelier",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -40,7 +41,11 @@
           "savePhotosPermission": "Allow Atelier to save high-resolution museum artworks to your photo gallery.",
           "isAccessMediaLocationEnabled": false
         }
-      ]
-    ]
+      ],
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
