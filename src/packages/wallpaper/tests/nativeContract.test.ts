@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { getCollectionById, getCollections } from '../../catalog';
+import {
+  getCollectionById,
+  getCollections,
+  getNativeArtworkImageHeaders,
+} from '../../catalog';
 import {
   DISPLAY_TARGETS,
   FRAMING_STYLES,
@@ -113,6 +117,21 @@ test('Android Kotlin WallpaperContract matches TypeScript Framing Style, Display
     contractKt.includes(
       `const val MATTE_DARK_BLEND_BLUE = ${MATTE_COMPOSITION_SPEC.darkBlendTarget.b}f`
     )
+  );
+  const nativeHeaders = getNativeArtworkImageHeaders();
+  assert.match(
+    contractKt,
+    new RegExp(
+      `const val IMAGE_REQUEST_USER_AGENT\\s*=\\s*"${nativeHeaders['User-Agent'].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`
+    ),
+    'WallpaperContract.kt must declare IMAGE_REQUEST_USER_AGENT matching TS native image User-Agent'
+  );
+  assert.match(
+    contractKt,
+    new RegExp(
+      `const val IMAGE_REQUEST_ACCEPT\\s*=\\s*"${nativeHeaders.Accept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`
+    ),
+    'WallpaperContract.kt must declare IMAGE_REQUEST_ACCEPT matching TS native image Accept header'
   );
 });
 
@@ -235,12 +254,28 @@ test('Android Kotlin worker, prefs, applier, and renderer use centralized Wallpa
     'DailyWallpaperWorker.kt must mirror TS <1686 -> 843px / >=1686 -> 1686px IIIF width rule'
   );
 
+  assert.match(
+    workerKt,
+    /setRequestProperty\("User-Agent",\s*WallpaperContract\.IMAGE_REQUEST_USER_AGENT\)/,
+    'DailyWallpaperWorker.kt must set User-Agent to WallpaperContract.IMAGE_REQUEST_USER_AGENT'
+  );
+
   // Native downloader handles redirects manually against conn.url and enforces http/https schemes
   assert.match(rendererKt, /instanceFollowRedirects\s*=\s*false/);
   assert.match(
     rendererKt,
     /val resolved = URL\(conn\.url,\s*nextLocation\)/,
     'WallpaperRenderer.kt must resolve relative Location redirect headers against conn.url'
+  );
+  assert.match(
+    rendererKt,
+    /setRequestProperty\("User-Agent",\s*WallpaperContract\.IMAGE_REQUEST_USER_AGENT\)/,
+    'WallpaperRenderer.kt must use WallpaperContract.IMAGE_REQUEST_USER_AGENT so AIC IIIF does not return HTTP 403'
+  );
+  assert.match(
+    rendererKt,
+    /setRequestProperty\("Accept",\s*WallpaperContract\.IMAGE_REQUEST_ACCEPT\)/,
+    'WallpaperRenderer.kt must use WallpaperContract.IMAGE_REQUEST_ACCEPT'
   );
   assert.match(
     rendererKt,
@@ -254,4 +289,25 @@ test('Web SPA public/index.html sets no-referrer policy for museum IIIF images',
   assert.ok(fs.existsSync(webHtmlPath), 'public/index.html must exist for Web SPA referrer policy');
   const webHtml = fs.readFileSync(webHtmlPath, 'utf8');
   assert.match(webHtml, /<meta\s+name="referrer"\s+content="no-referrer"\s*\/?>/);
+});
+
+test('Android native module ships R8 consumer ProGuard rules for WorkManager and Atelier classes', () => {
+  const buildGradle = readFile('android/build.gradle');
+  assert.match(buildGradle, /consumerProguardFiles\s+["']consumer-rules\.pro["']/);
+
+  const rules = readFile('android/consumer-rules.pro');
+  assert.match(
+    rules,
+    /-keep class \* extends androidx\.room\.RoomDatabase\s*\{\s*(?:public\s+)?<init>\(\);\s*\}/
+  );
+  assert.match(
+    rules,
+    /-keep class androidx\.work\.impl\.WorkDatabase_Impl\s*\{\s*(?:public\s+)?<init>\(\);\s*\}/
+  );
+  assert.match(
+    rules,
+    /-keep class \* extends androidx\.work\.ListenableWorker\s*\{\s*public <init>\(android\.content\.Context,\s*androidx\.work\.WorkerParameters\);\s*\}/
+  );
+  assert.match(rules, /-keep class expo\.modules\.artwallpaper\.ExpoArtWallpaperModule\s*\{\s*\*;\s*\}/);
+  assert.match(rules, /-keep class expo\.modules\.artwallpaper\.DailyWallpaperWorker\s*\{\s*\*;\s*\}/);
 });

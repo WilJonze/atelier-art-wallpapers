@@ -154,7 +154,7 @@ class ExpoArtWallpaperModule : Module() {
       }
     }
 
-    AsyncFunction("getScheduleStatusAsync") Coroutine {
+    AsyncFunction("getScheduleStatusAsync").Coroutine<Map<String, Any?>> { ->
       val context = appContext.reactContext
         ?: throw IllegalStateException("Android application context is unavailable.")
       withContext(Dispatchers.IO) {
@@ -162,7 +162,7 @@ class ExpoArtWallpaperModule : Module() {
       }
     }
 
-    AsyncFunction("runDailyRotationNowAsync") Coroutine {
+    AsyncFunction("runDailyRotationNowAsync").Coroutine<Map<String, Any?>> { ->
       val context = appContext.reactContext
         ?: throw IllegalStateException("Android application context is unavailable.")
       withContext(Dispatchers.IO) {

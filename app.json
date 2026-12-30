@@ -46,6 +46,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "918e0d6a-ed72-4069-a5d0-421f396ebbf1"
+      }
+    },
+    "owner": "wiljonze"
   }
 }

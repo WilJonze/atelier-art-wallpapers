@@ -111,6 +111,7 @@ class DailyWallpaperWorker(
         connectTimeout = 15_000
         readTimeout = 20_000
         setRequestProperty("Accept", "application/json")
+        setRequestProperty("User-Agent", WallpaperContract.IMAGE_REQUEST_USER_AGENT)
         setRequestProperty("AIC-User-Agent", "AtelierArtWallpapers/1.0 (Android-Worker)")
       }
 

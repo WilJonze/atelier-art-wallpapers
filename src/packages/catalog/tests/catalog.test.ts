@@ -5,7 +5,12 @@ import {
   type CuratedCollectionId,
   type FetchLike,
 } from '../catalog';
-import { getCollections, getCuratedHighlights } from '../index';
+import {
+  buildArtworkImageSource,
+  getCollections,
+  getCuratedHighlights,
+  getNativeArtworkImageHeaders,
+} from '../index';
 
 function createFakeMuseumFetch(): FetchLike {
   return async (url: string) => {
@@ -1267,4 +1272,60 @@ test('The Met fallback handles pagination across highlight-to-broader seam, rest
       }),
     (error: unknown) => error instanceof Error && error.name === 'AbortError'
   );
+});
+
+test('buildArtworkImageSource attaches browser-compatible User-Agent on native and omits headers on Web', () => {
+  const url = 'https://www.artic.edu/iiif/2/sample-id/full/1686,/0/default.jpg';
+  const expectedNativeHeaders = {
+    'User-Agent':
+      'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    Accept: 'image/jpeg,image/png,image/webp,image/*,*/*;q=0.8',
+  };
+
+  assert.deepEqual(getNativeArtworkImageHeaders(), expectedNativeHeaders);
+  assert.equal(Object.isFrozen(getNativeArtworkImageHeaders()), true);
+
+  const nativeSource = buildArtworkImageSource(url, false);
+  assert.equal(nativeSource.uri, url);
+  assert.deepEqual(nativeSource.headers, expectedNativeHeaders);
+  assert.equal('AIC-User-Agent' in (nativeSource.headers ?? {}), false);
+
+  const webSource = buildArtworkImageSource(url, true);
+  assert.deepEqual(webSource, { uri: url });
+  assert.equal('headers' in webSource, false);
+
+  // Exercise omitted `isWeb` runtime detection across Node, RN-like, and Browser DOM
+  const globalRecord = globalThis as Record<string, unknown>;
+  const hadWindow = 'window' in globalRecord;
+  const hadDocument = 'document' in globalRecord;
+  const prevWindow = globalRecord.window;
+  const prevDocument = globalRecord.document;
+  try {
+    // Node (neither window nor document)
+    delete globalRecord.window;
+    delete globalRecord.document;
+    assert.deepEqual(buildArtworkImageSource(url), {
+      uri: url,
+      headers: expectedNativeHeaders,
+    });
+
+    // React Native-like (window defined, document absent)
+    globalRecord.window = {};
+    delete globalRecord.document;
+    assert.deepEqual(buildArtworkImageSource(url), {
+      uri: url,
+      headers: expectedNativeHeaders,
+    });
+
+    // Browser DOM (window + non-null object document)
+    globalRecord.document = {};
+    const browserAutoSource = buildArtworkImageSource(url);
+    assert.deepEqual(browserAutoSource, { uri: url });
+    assert.equal('headers' in browserAutoSource, false);
+  } finally {
+    if (hadWindow) globalRecord.window = prevWindow;
+    else delete globalRecord.window;
+    if (hadDocument) globalRecord.document = prevDocument;
+    else delete globalRecord.document;
+  }
 });

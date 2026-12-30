@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtworkCard } from '../components/ArtworkCard';
 import { useAtelier } from '../context/AtelierContext';
-import type { Artwork } from '../packages/catalog';
+import { buildArtworkImageSource, type Artwork } from '../packages/catalog';
 import type { AppliedWallpaperRecord } from '../packages/rotation/schedule';
 import { getFramingStyleSpec } from '../packages/wallpaper/specs';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -66,7 +66,10 @@ function HistoryThumb({ artwork }: { artwork: Artwork }) {
   return (
     <Image
       key={`${artwork.id}:${stage}`}
-      source={{ uri: stage === 'high' ? artwork.imageUrl : artwork.thumbnailUrl }}
+      source={buildArtworkImageSource(
+        stage === 'high' ? artwork.imageUrl : artwork.thumbnailUrl,
+        Platform.OS === 'web'
+      )}
       recyclingKey={artwork.id}
       style={styles.historyThumb}
       contentFit="cover"

@@ -92,8 +92,8 @@ internal object WallpaperRenderer {
         connectTimeout = 15_000
         readTimeout = 25_000
         instanceFollowRedirects = false
-        setRequestProperty("User-Agent", "AtelierArtWallpapers/1.0 (Android)")
-        setRequestProperty("Accept", "image/*,*/*;q=0.8")
+        setRequestProperty("User-Agent", WallpaperContract.IMAGE_REQUEST_USER_AGENT)
+        setRequestProperty("Accept", WallpaperContract.IMAGE_REQUEST_ACCEPT)
       }
       try {
         val code = conn.responseCode
