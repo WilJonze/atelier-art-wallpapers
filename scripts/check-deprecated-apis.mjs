@@ -106,6 +106,30 @@ function isReactNativeAlertReceiver(expr) {
   });
 }
 
+function isExpoImageTag(tagName) {
+  let symbol = checker.getSymbolAtLocation(tagName);
+  if (!symbol) return false;
+  if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) {
+    symbol = checker.getAliasedSymbol(symbol);
+  }
+  const declarations = symbol?.getDeclarations() ?? [];
+  return declarations.some((decl) => {
+    const fileName = decl.getSourceFile().fileName;
+    return fileName.includes('expo-image') && symbol.getName() === 'Image';
+  });
+}
+
+function hasRawUriProperty(expr) {
+  const unwrapped = ts.isParenthesizedExpression(expr) ? expr.expression : expr;
+  if (!ts.isObjectLiteralExpression(unwrapped)) return false;
+  return unwrapped.properties.some((prop) => {
+    if (!ts.isPropertyAssignment(prop) && !ts.isShorthandPropertyAssignment(prop)) {
+      return false;
+    }
+    return ts.isIdentifier(prop.name) && prop.name.text === 'uri';
+  });
+}
+
 const findings = [];
 const seenKeys = new Set();
 let checkedFiles = 0;
@@ -128,6 +152,35 @@ for (const sourceFile of program.getSourceFiles()) {
   checkedFiles += 1;
 
   function visit(node) {
+    if (
+      relPath.startsWith('src/') &&
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      isExpoImageTag(node.tagName)
+    ) {
+      for (const prop of node.attributes.properties) {
+        if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+        const propName = prop.name.text;
+        if (propName !== 'source' && propName !== 'placeholder') continue;
+        if (!prop.initializer || !ts.isJsxExpression(prop.initializer) || !prop.initializer.expression) {
+          continue;
+        }
+        const expr = prop.initializer.expression;
+        const candidateExprs = ts.isConditionalExpression(expr)
+          ? [expr.whenTrue, expr.whenFalse]
+          : [expr];
+        for (const candidate of candidateExprs) {
+          if (hasRawUriProperty(candidate)) {
+            recordFinding(
+              sourceFile,
+              prop,
+              `Image.${propName}={{ uri }}`,
+              'Use buildArtworkImageSource(uri, Platform.OS === "web") from src/packages/catalog so Android sends compatible headers (prevents AIC IIIF HTTP 403).'
+            );
+          }
+        }
+      }
+    }
+
     if (ts.isCallExpression(node)) {
       if (
         relPath.startsWith('src/') &&

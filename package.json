@@ -39,9 +39,10 @@
     "typecheck": "tsc --noEmit",
     "lint:boundaries": "depcruise src modules",
     "lint:deprecated": "node scripts/check-deprecated-apis.mjs",
+    "lint:native-peers": "node scripts/check-expo-native-peers.mjs",
     "check:highlights": "node scripts/check-highlights.mjs",
     "test": "rm -rf .test-dist && tsc -p tsconfig.test.json && node --test '.test-dist/packages/*/tests/*.test.js'",
-    "check": "npm run typecheck && npm run lint:boundaries && npm run lint:deprecated && npm test"
+    "check": "npm run typecheck && npm run lint:boundaries && npm run lint:deprecated && npm run lint:native-peers && npm test"
   },
   "private": true
 }

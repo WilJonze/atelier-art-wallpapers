@@ -197,6 +197,9 @@ EAS will output a direct download link / QR code to install the APK onto your An
 ```bash
 npx expo prebuild --platform android
 npx expo run:android
+
+# Fast x86_64 release APK with R8 minification enabled for local emulator verification:
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64
 ```
 
 ## Architecture & Agent Workflow
@@ -210,10 +213,11 @@ This repository follows the engineering workflow and deep-module structure from 
 ## Verification Commands
 
 ```bash
-npm run check          # typecheck + boundary lint + deprecated API check + unit tests
+npm run check            # typecheck + boundary lint + deprecated/UI lint + native peer check + unit tests
 npm run typecheck
 npm run lint:boundaries
 npm run lint:deprecated
+npm run lint:native-peers
 npm test
 npx expo export --platform web
 npx expo export --platform android
