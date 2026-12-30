@@ -38,4 +38,9 @@ internal object WallpaperContract {
   const val MATTE_DARK_BLEND_RED = 14f
   const val MATTE_DARK_BLEND_GREEN = 14f
   const val MATTE_DARK_BLEND_BLUE = 18f
+
+  const val IMAGE_REQUEST_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+  const val IMAGE_REQUEST_ACCEPT =
+    "image/jpeg,image/png,image/webp,image/*,*/*;q=0.8"
 }

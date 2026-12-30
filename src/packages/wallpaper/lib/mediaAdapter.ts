@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { Linking, Platform } from 'react-native';
+import { getNativeArtworkImageHeaders } from '../../catalog';
 import type { DeviceMediaBridge } from '../controller';
 
 export const deviceMediaAdapter: DeviceMediaBridge = {
@@ -21,6 +22,7 @@ export const deviceMediaAdapter: DeviceMediaBridge = {
     const destination = new File(Paths.cache, filename);
     const downloaded = await File.downloadFileAsync(url, destination, {
       idempotent: true,
+      headers: getNativeArtworkImageHeaders(),
     });
     return downloaded.uri;
   },

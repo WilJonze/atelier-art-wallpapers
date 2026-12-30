@@ -10,6 +10,11 @@ import {
   type MuseumSource,
 } from './catalog';
 
+import {
+  buildArtworkImageSource,
+  getNativeArtworkImageHeaders,
+} from './lib/imageRequest';
+
 export type {
   ArchiveHealth,
   Artwork,
@@ -29,3 +34,4 @@ export const getArtworkById = defaultCatalog.getArtworkById;
 export const getCuratedHighlights = defaultCatalog.getCuratedHighlights;
 export const getCollections = defaultCatalog.getCollections;
 export const getCollectionById = defaultCatalog.getCollectionById;
+export { buildArtworkImageSource, getNativeArtworkImageHeaders };

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Artwork } from '../packages/catalog';
+import { buildArtworkImageSource, type Artwork } from '../packages/catalog';
 import { colors, radii, spacing } from '../theme/tokens';
 
 interface ArtworkCardProps {
@@ -65,7 +65,7 @@ export function ArtworkCard({
         ) : (
           <Image
             key={`${artwork.id}:${imageStage}`}
-            source={{ uri: activeUri }}
+            source={buildArtworkImageSource(activeUri, Platform.OS === 'web')}
             recyclingKey={artwork.id}
             style={styles.image}
             contentFit="cover"

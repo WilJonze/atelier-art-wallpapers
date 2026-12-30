@@ -1,4 +1,5 @@
 import { throwIfAborted } from './abort';
+import { isBrowserDomRuntime } from './runtime';
 import { ArchiveSearchResult, Artwork, FetchLike } from './types';
 
 const AIC_BASE = 'https://api.artic.edu/api/v1/artworks';
@@ -114,16 +115,6 @@ function normalizeAicArtwork(
     dominantColor,
     aspectRatio,
   };
-}
-
-function isBrowserDomRuntime(): boolean {
-  if (typeof globalThis === 'undefined') return false;
-  const candidate = globalThis as { window?: unknown; document?: unknown };
-  return (
-    typeof candidate.window !== 'undefined' &&
-    typeof candidate.document === 'object' &&
-    candidate.document !== null
-  );
 }
 
 export async function searchAicArchive(

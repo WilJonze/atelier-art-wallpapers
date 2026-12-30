@@ -11,7 +11,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import type { Artwork } from '../packages/catalog';
+import { buildArtworkImageSource, type Artwork } from '../packages/catalog';
 import {
   computeFramedArtSize,
   darkenMatteHex,
@@ -182,6 +182,24 @@ export function WallpaperPreview({
 
   const primaryUri = imageStage === 'thumb' ? artwork.thumbnailUrl : artwork.imageUrl;
   const backdropUri = backdropStage === 'high' ? artwork.imageUrl : artwork.thumbnailUrl;
+  const isWeb = Platform.OS === 'web';
+  const primarySource = useMemo(
+    () => buildArtworkImageSource(primaryUri, isWeb),
+    [primaryUri, isWeb]
+  );
+  const placeholderSource = useMemo(
+    () =>
+      imageStage === 'high' &&
+      Boolean(artwork.thumbnailUrl) &&
+      artwork.thumbnailUrl !== artwork.imageUrl
+        ? buildArtworkImageSource(artwork.thumbnailUrl, isWeb)
+        : undefined,
+    [imageStage, artwork.thumbnailUrl, artwork.imageUrl, isWeb]
+  );
+  const backdropSource = useMemo(
+    () => buildArtworkImageSource(backdropUri, isWeb),
+    [backdropUri, isWeb]
+  );
   const effectiveAspectRatio = naturalAspectRatio ?? artwork.aspectRatio ?? 1;
 
   const padX = compact ? 14 : 24;
@@ -244,14 +262,8 @@ export function WallpaperPreview({
     ) : (
       <Image
         key={`${artwork.id}:${imageStage}`}
-        source={{ uri: primaryUri }}
-        placeholder={
-          imageStage === 'high' &&
-          Boolean(artwork.thumbnailUrl) &&
-          artwork.thumbnailUrl !== artwork.imageUrl
-            ? { uri: artwork.thumbnailUrl }
-            : undefined
-        }
+        source={primarySource}
+        placeholder={placeholderSource}
         placeholderContentFit={framing === 'cover' ? 'cover' : 'contain'}
         recyclingKey={artwork.id}
         style={
@@ -286,7 +298,7 @@ export function WallpaperPreview({
           {backdropStage !== 'failed' ? (
             <Image
               key={`blur-bg:${artwork.id}:${backdropStage}`}
-              source={{ uri: backdropUri }}
+              source={backdropSource}
               recyclingKey={`blur-bg:${artwork.id}`}
               style={styles.blurBackdrop}
               contentFit="cover"
